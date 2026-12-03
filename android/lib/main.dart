@@ -170,8 +170,9 @@ Future<void> _main() async {
   // for the platforms this app already shipped on, nothing for
   // windows/linux. sqflite_common_ffi's FFI-based factory is the standard
   // swap for those two desktop platforms; Android/iOS/macOS keep using
-  // plain sqflite's own already-proven native implementation untouched.
-  if (Platform.isWindows || Platform.isLinux) {
+  // plain sqflite's own already-proven native implementation untouched
+  // (an LG TV too: sqflite_webos registers itself there).
+  if (Platform.isWindows || isLinuxDesktop) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
@@ -189,8 +190,8 @@ Future<void> _main() async {
       debugPrint('MediaKit: no libmpv on Apple TV, Apple player instead: $e');
     }
   } else if (usesMediaKit || Platform.isAndroid) {
-    // Initialized for media_kit (used by DualSourcePlayerScreen on Android and
-    // DesktopPlayerScreen on desktop/iOS).
+    // Initialized for media_kit (DesktopPlayerScreen on desktop/iOS, the
+    // trailer and the Multiview tiles on Android).
     MediaKit.ensureInitialized();
   }
   if (isDesktop) {
@@ -229,8 +230,11 @@ Future<void> _main() async {
   // real box, confirmed do) drift out of sync: every poster re-fetches
   // from scratch on a cold start, not just the first one ever.
   CachedNetworkImageProvider.defaultCacheManager = persistentImageCacheManager;
-  // Apple TV: drawn on an Android TV box's 960x540 canvas (TvCanvas).
-  runApp(isAppleTv ? const TvCanvas(child: NoxIptvApp()) : const NoxIptvApp());
+  // Apple TV and LG TV: drawn on an Android TV box's 960x540 canvas
+  // (TvCanvas), so the screens come out the same size on every TV.
+  runApp((isAppleTv || isWebOS)
+      ? const TvCanvas(child: NoxIptvApp())
+      : const NoxIptvApp());
   // tvOS workflow only (a build constant): walks the app for screenshots.
   if (CiTour.enabled) unawaited(CiTour.run());
 }
@@ -722,8 +726,9 @@ class _NoxIptvAppState extends State<NoxIptvApp>
     // screen, so this lives at the app root rather than wherever the
     // Minimize button happens to be.
     if (isDesktop) windowManager.addListener(this);
-    // Esc / Backspace = Back on a computer keyboard.
-    if (isDesktop) DesktopBackKey.install(_navigatorKey);
+    // Esc / Backspace = Back on a computer keyboard; on an LG TV the
+    // remote's Back key (whatever the embedder names it).
+    if (isDesktop || isWebOS) DesktopBackKey.install(_navigatorKey);
   }
 
   @override
@@ -1014,8 +1019,10 @@ class _NoxIptvAppState extends State<NoxIptvApp>
       }
       if (Platform.isAndroid) {
         _preferences.androidSdk = await DeviceTypeService.sdkInt();
-        await PlayerUserAgent.init();
       }
+      // An LG TV too: its player asks for no headers (the TV's own pipeline
+      // sends its own), but the app's own requests name VesperTV.
+      if (Platform.isAndroid || isWebOS) await PlayerUserAgent.init();
       await DeviceDefaults.load(_storage.getDeviceDefaults());
       // Network + a prefs write: after the quiet period (StartupQuiet).
       unawaited(StartupQuiet.after(const Duration(seconds: 6))

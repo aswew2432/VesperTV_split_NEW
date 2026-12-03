@@ -93,11 +93,15 @@ Future<SyncDeviceLabel> describeSyncDevice() async {
   if (Platform.isIOS) {
     return SyncDeviceLabel(name: 'iPhone / iPad', kind: 'phone', app: app);
   }
+  // An LG TV reports Linux; it is a TV, not a computer.
+  if (isWebOS) {
+    return SyncDeviceLabel(name: 'LG TV', kind: 'tv', app: app);
+  }
   final os = Platform.isWindows
       ? 'Windows'
       : Platform.isMacOS
           ? 'Mac'
-          : Platform.isLinux
+          : isLinuxDesktop
               ? 'Linux'
               : Platform.operatingSystem;
   var host = '';

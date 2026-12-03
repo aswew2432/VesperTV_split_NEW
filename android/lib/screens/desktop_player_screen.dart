@@ -42,6 +42,7 @@ import '../widgets/player_side_panel.dart';
 import '../widgets/desktop_audio_button.dart';
 import '../services/desktop_catchup.dart';
 import '../services/desktop_timeshift.dart';
+import '../services/dual_source.dart';
 import '../services/live_timeshift.dart';
 import '../widgets/desktop_live_timeline.dart';
 import '../utils/time_format.dart';
@@ -61,6 +62,7 @@ import '../utils/scrub_steps.dart';
 import '../utils/skip_step.dart';
 import '../widgets/live_channel_info_card.dart';
 import '../widgets/audio_delay_adjuster.dart';
+import '../widgets/dual_source_sheet.dart';
 import '../widgets/data_pool_card.dart';
 import '../widgets/data_pool_overlay.dart';
 import '../services/catchup_session.dart';
@@ -858,6 +860,49 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
     await _openMedia(channel);
   }
 
+  // ------------------------------------------------------------ Dual source
+
+  /// Dual source changed (player > Dual source, or its own tile): mpv plays
+  /// the external sound (`audio-add`) instead of the stream's own, or
+  /// nothing at all.
+  void _onDualSourceChanged() {
+    unawaited(_applyDualAudio());
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _applyDualAudio() async {
+    final d = DualSource.instance;
+    try {
+      if (d.audioUrl != null) {
+        await _player.setAudioTrack(AudioTrack.uri(d.audioUrl!));
+      } else if (d.muteOriginal) {
+        await _player.setAudioTrack(AudioTrack.no());
+      } else {
+        await _player.setAudioTrack(AudioTrack.auto());
+      }
+    } catch (e) {
+      // The player is gone, or the link can't be opened: the stream's own
+      // sound stays.
+      debugPrint('DualSource: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _openDualSource() async {
+    _armTvBarIdle();
+    await showDualSourceSheet(context,
+        channel: _currentChannel, applyVideoUrl: _applyDualVideoUrl);
+  }
+
+  /// The picture from another link (null = [own], the channel's own stream
+  /// again): the same channel, same history and favourite, only the stream
+  /// changes — like [_playLiveSource].
+  Future<void> _applyDualVideoUrl(
+      String? url, Map<String, String> headers, Channel own) async {
+    await _playLiveSource(url == null
+        ? own
+        : _currentChannel.copyWith(url: url, httpHeaders: headers));
+  }
+
   /// True once [_handleBack] has handed the live session to
   /// [DesktopMiniPlayer] — [dispose] must not also dispose it in that
   /// case, even though this screen did create it.
@@ -1011,6 +1056,7 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
       _matchDisplay(_currentChannel);
     }
     _timeshift.state.addListener(_onTimeshiftChanged);
+    DualSource.instance.addListener(_onDualSourceChanged);
     // Taken from the guide's preview: the stream already plays, mpv keeps
     // it from now on (measured: the options apply to an open stream).
     if (widget.existingPlayer != null && _isLive && !_inCatchup) {
@@ -1504,6 +1550,8 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
       }
       await openDesktopStream(_player, channel, start: resume, play: play);
       if (!current()) return;
+      // Dual source: mpv keeps an external sound per file, so add it again.
+      if (DualSource.instance.active) unawaited(_applyDualAudio());
       if (channel.isLive) Tuliprox.instance.noteStarted(channel);
       DesktopLiveRecovery.of(_player).watch(channel);
       if (resume == null) {
@@ -1588,7 +1636,10 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
     _fileInfoRequests.dispose();
     _progressTimer?.cancel();
     _timeshift.state.removeListener(_onTimeshiftChanged);
+    DualSource.instance.removeListener(_onDualSourceChanged);
     // Closed here (Stop, an error): the player and its copy file go now.
+    // (Handed to the mini player, the stream — and its external sound — goes on.)
+    if (!_handedOffToMiniPlayer) DualSource.instance.clear();
     if (!_handedOffToMiniPlayer) DesktopTimeshift.release(_player);
     _liveScrub.dispose();
     _liveScrubFocus.dispose();
@@ -1698,6 +1749,8 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
     _reportStopped();
     _catchupPlayer?.dispose();
     _livePausedAt = null;
+    // Dual source belongs to the channel it was set on.
+    if (channel.id != _currentChannel.id) DualSource.instance.clear();
     setState(() => _currentChannel = channel);
     await _openMedia(channel, start: start, play: play);
     if (!mounted) return;
@@ -3290,6 +3343,31 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
                       ? null
                       : '${delay > 0 ? '+' : '-'}${delay.abs()} ms')
             ),
+            // Dual source (owner, 2026-12-03): the picture and the sound
+            // can come from different links, in this player — Android's
+            // tile ids, so a saved order means the same on both.
+            (
+              'mute_original',
+              tile(
+                  DualSource.instance.originalMuted
+                      ? Icons.volume_off
+                      : Icons.volume_up,
+                  DualSource.instance.originalMuted
+                      ? tr('Unmute original video audio')
+                      : tr('Mute original video audio'),
+                  DualSource.instance.toggleOriginalMuted,
+                  shortLabel: DualSource.instance.originalMuted
+                      ? tr('Unmute')
+                      : tr('Mute'))
+            ),
+            (
+              'dual_source',
+              tile(Icons.layers_outlined,
+                  tr('Picture and sound from different sources'),
+                  _openDualSource,
+                  shortLabel: tr('Dual source'),
+                  detail: DualSource.instance.detail)
+            ),
             // Android's Skip tile: how far the -/+ buttons jump (live
             // too with Live pause & rewind on, like Android's).
             if (!live || LiveTimeshift.minutes > 0)
@@ -3651,6 +3729,12 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
             label: tr('Multiview'),
             semanticLabel: tr('Open in Multiview'),
             onTap: _openMultiview),
+      PlayerPill.slot(
+          icon: Icons.layers_outlined,
+          label: tr('Dual source'),
+          semanticLabel: tr('Picture and sound from different sources'),
+          selected: DualSource.instance.active,
+          onTap: _openDualSource),
     ];
     return [
       ...first,

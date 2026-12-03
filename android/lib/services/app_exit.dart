@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -68,7 +70,7 @@ class AppExit {
       }
       return;
     }
-    if (isWindows) return full();
+    if (isWindows || isWebOS) return full();
     try {
       await beforeWarm?.call();
     } catch (e) {
@@ -88,6 +90,17 @@ class AppExit {
   }
 
   static Future<void> full() async {
+    if (isWebOS) {
+      // An LG TV has neither SystemNavigator.pop nor a background task to
+      // move to: the app closes by ending its process, and the TV returns
+      // to its own home screen.
+      try {
+        await beforeWarm?.call();
+      } catch (e) {
+        debugPrint('AppExit: stop before exit failed: $e');
+      }
+      exit(0);
+    }
     if (isWindows) {
       await quit();
     } else {

@@ -2,6 +2,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:video_player_android/video_player_android.dart'
     show AndroidVideoPlayer;
 
+import '../utils/desktop_platform.dart';
+
 /// What VesperTV's Android player tells a stream server it is (owner,
 /// 2026-11-25: Tuliprox's player column showed iMPlayer, TiviMate… and
 /// "ExoPlayer" for VesperTV, the player library's own default). Every
@@ -17,8 +19,10 @@ class PlayerUserAgent {
   /// as `AndroidXMedia3/1.9.2`).
   static const exoPlayerLib = '1.9.2';
 
-  static String forVersion(String version) =>
-      'VesperTV/$version (Linux; Android) ExoPlayerLib/$exoPlayerLib';
+  static String forVersion(String version) => isWebOS
+      // An LG TV: its player is the TV's own pipeline, not ExoPlayer.
+      ? 'VesperTV/$version (Linux; webOS TV)'
+      : 'VesperTV/$version (Linux; Android) ExoPlayerLib/$exoPlayerLib';
 
   /// The current one (also for requests that should look like the player).
   static String get value => AndroidVideoPlayer.defaultUserAgent;
@@ -30,7 +34,9 @@ class PlayerUserAgent {
       version = (await PackageInfo.fromPlatform()).version;
     } catch (_) {/* The name without a version still says VesperTV. */}
     AndroidVideoPlayer.defaultUserAgent = version.isEmpty
-        ? 'VesperTV (Linux; Android) ExoPlayerLib/$exoPlayerLib'
+        ? (isWebOS
+            ? 'VesperTV (Linux; webOS TV)'
+            : 'VesperTV (Linux; Android) ExoPlayerLib/$exoPlayerLib')
         : forVersion(version);
   }
 }

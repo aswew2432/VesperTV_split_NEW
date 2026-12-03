@@ -585,6 +585,22 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
 
   // ---------------------------------------------------------------- live pause & rewind
 
+  /**
+   * VesperTV: told when Live pause &amp; rewind is armed or jumped, so a second sound stream
+   * can keep its own copy and jump with the picture (see {@link ExternalAudio}).
+   */
+  public interface TimeshiftMirror {
+    void onTimeshift(boolean on, int minutes);
+
+    void onTimeshiftJump(long deltaMs);
+  }
+
+  @Nullable private TimeshiftMirror timeshiftMirror;
+
+  void setTimeshiftMirror(@Nullable TimeshiftMirror mirror) {
+    timeshiftMirror = mirror;
+  }
+
   @Nullable
   Timeshift timeshift() {
     StreamStats stats = streamStats;
@@ -600,15 +616,22 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     StreamStats stats = streamStats;
     Timeshift t = stats == null ? null : stats.timeshift;
     if (t == null) return "not a single stream (HLS)";
+    String why;
     if (!on || minutes <= 0) {
       t.switchOff();
-      return "switched off";
+      why = "switched off";
+    } else if (!tile && !reconnectLiveStreams()) {
+      // [tile]: the Multiview screen that is full screen (Dart arms one at a time). The copy
+      // takes the open connection over and reopens it itself, like on the main player.
+      why = "not the main player";
+    } else if (stats.onDemand || stats.finite) {
+      why = "not live";
+    } else {
+      why = t.arm(minutes);
     }
-    // [tile]: the Multiview screen that is full screen (Dart arms one at a time). The copy
-    // takes the open connection over and reopens it itself, like on the main player.
-    if (!tile && !reconnectLiveStreams()) return "not the main player";
-    if (stats.onDemand || stats.finite) return "not live";
-    return t.arm(minutes);
+    TimeshiftMirror mirror = timeshiftMirror;
+    if (mirror != null) mirror.onTimeshift(on && why == null, minutes);
+    return why;
   }
 
   /**
@@ -631,6 +654,8 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     } else {
       exoPlayer.seekTo(0);
     }
+    TimeshiftMirror mirror = timeshiftMirror;
+    if (mirror != null) mirror.onTimeshiftJump(deltaMs);
     Map<String, Object> m = t.state(0);
     m.put("behindMs", behind);
     return m;

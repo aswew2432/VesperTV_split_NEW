@@ -375,8 +375,9 @@ class _BackupScreenState extends State<BackupScreen> {
                 onTap: _restoreFromFile,
               ),
             // iOS has no USB drives to browse: Restore from a file covers
-            // a backup in Files.
-            if (!Platform.isIOS)
+            // a backup in Files. An LG TV has neither a picker nor a drive
+            // it may read (the app only sees its own folder).
+            if (!Platform.isIOS && !isWebOS)
               TvMenuTile(
                 icon: Icons.usb,
                 title: tr('Import from storage'),

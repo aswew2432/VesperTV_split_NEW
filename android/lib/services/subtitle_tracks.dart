@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player_hdr/video_player_hdr.dart';
 
 import '../models/channel.dart';
+import '../utils/desktop_platform.dart';
 import 'addon_service.dart';
 import 'storage_service.dart';
 import 'stream_languages.dart';
@@ -293,9 +294,13 @@ class SubtitleTracks {
   static const _methods = MethodChannel('vespertv/subtitles');
   static const _events = EventChannel('vespertv/subtitles/cues');
 
-  static final Stream<SubtitleCueEvent> cues = _events
-      .receiveBroadcastStream()
-      .map((e) => SubtitleCueEvent.fromMap(e as Map));
+  /// An LG TV's player has no embedded text tracks to bridge: nothing to
+  /// listen to there (a stream error at every player start otherwise).
+  static final Stream<SubtitleCueEvent> cues = isWebOS
+      ? Stream<SubtitleCueEvent>.empty()
+      : _events
+          .receiveBroadcastStream()
+          .map((e) => SubtitleCueEvent.fromMap(e as Map));
 
   /// The plugin's player id for [controller]. video_player_hdr marks
   /// `textureId` test-only, but it is exactly the id the native bridge keys
@@ -305,9 +310,15 @@ class SubtitleTracks {
       controller.textureId;
 
   static Future<List<SubtitleTrack>> list(int playerId) async {
-    final raw = await _methods
-            .invokeListMethod<Map>('getTextTracks', {'playerId': playerId}) ??
-        const [];
+    List<Map>? raw;
+    try {
+      raw = await _methods
+          .invokeListMethod<Map>('getTextTracks', {'playerId': playerId});
+    } on MissingPluginException {
+      // No bridge on this platform (an LG TV): like a file without any.
+      return const [];
+    }
+    raw ??= const [];
     return [
       for (final m in raw)
         SubtitleTrack(
@@ -351,12 +362,18 @@ class SubtitleTracks {
   }
 
   /// null = subtitles off.
-  static Future<void> select(int playerId, SubtitleTrack? track) =>
-      _methods.invokeMethod('selectTextTrack', {
+  static Future<void> select(int playerId, SubtitleTrack? track) async {
+    try {
+      await _methods.invokeMethod('selectTextTrack', {
         'playerId': playerId,
         'group': track?.group ?? -1,
         'track': track?.track ?? 0,
       });
+    } on MissingPluginException {
+      // No embedded text tracks on this platform (an LG TV): nothing to
+      // turn off or on, and a downloaded file ([useExternal]) still shows.
+    }
+  }
 
   /// What a downloaded subtitle shows as in the picker, by player id.
   static final Map<int, String> externalLabel = {};

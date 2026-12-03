@@ -3717,6 +3717,7 @@ const Map<String, String> kUk = {
       "З файлу резервної копії, збереженого VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "цьому Apple TV",
+  "this LG TV": "цьому LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Увійдіть в iCloud у Параметрах цього пристрою, щоб зберігати резервні копії в iCloud.",
   "iCloud is restricted on this device.": "iCloud обмежено на цьому пристрої.",
@@ -4396,4 +4397,25 @@ const Map<String, String> kUk = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Знайдено лише потоки usenet, а {app} поки що відтворює usenet лише на Android. Тут налаштуйте в додатку сервіс usenet, який надсилає посилання (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Відкриття файлу usenet…",
+  "Dual source": "Подвійне джерело",
+  "Picture and sound from different sources": "Зображення і звук із різних джерел",
+  "External picture": "Зовнішнє зображення",
+  "External sound": "Зовнішній звук",
+  "No sound": "Без звуку",
+  "Sound": "Звук",
+  "This channel's stream": "Потік цього каналу",
+  "External picture…": "Зовнішнє зображення…",
+  "The picture's own sound": "Власний звук зображення",
+  "The channel's sound": "Звук каналу",
+  "External sound…": "Зовнішній звук…",
+  "Turn everything off": "Вимкнути все",
+  "Enter a link": "Введіть посилання",
+  "Enter a stream link or an M3U playlist": "Введіть посилання на потік або список M3U",
+  "Enter a sound link or an M3U playlist": "Введіть посилання на звук або список M3U",
+  "No channels found in this link": "У цьому посиланні не знайдено каналів",
+  "Could not load the playlist: {error}": "Не вдалося завантажити список: {error}",
+  "Link": "Посилання",
+  "Mute original video audio": "Вимкнути оригінальний звук відео",
+  "Unmute original video audio": "Увімкнути оригінальний звук відео",
+  "Paste from clipboard": "Вставити з буфера обміну",
 };

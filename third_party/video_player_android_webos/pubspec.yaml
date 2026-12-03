@@ -1,0 +1,16 @@
+name: video_player_android
+description: >-
+  Build-time stand-in for VesperTV's vendored video_player_android in the LG
+  TV (webOS) build: the same package name and the two symbols the shared code
+  imports, nothing else. Never registered or called there.
+version: 2.12.2
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  video_player_platform_interface: ^6.9.0

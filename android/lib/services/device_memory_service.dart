@@ -83,8 +83,9 @@ class DeviceTypeService {
   /// previous size-based behaviour rather than forcing a TV layout onto a
   /// phone.
   static Future<bool> isTelevision() async {
-    // Apple TV has no Kotlin channel; it is always a TV.
-    if (isAppleTv) return television = true;
+    // Apple TV has no Kotlin channel; it is always a TV. So is an LG TV
+    // (webOS), where the channel is Android's and answers nothing.
+    if (isAppleTv || isWebOS) return television = true;
     try {
       return television =
           await _channel.invokeMethod<bool>('isTelevision') ?? false;

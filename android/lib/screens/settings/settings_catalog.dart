@@ -1041,18 +1041,21 @@ class SettingsCatalog {
                 ],
                 selected: subtitleLook.font,
                 onPick: prefs.setSubtitleFont),
-            SettingsAction(
-                id: 'audio_delay',
-                icon: Icons.av_timer,
-                title: tr('Audio delay'),
-                value: AudioDelay.label(prefs.audioDelayMs),
-                help: tr(
-                    'For sound that is ahead of or behind the picture. Also in the player: Audio sync.'),
-                run: showAudioDelayAdjuster),
+            // An LG TV: the picture and the sound come from the TV's own
+            // pipeline, which the app cannot shift.
+            if (!isWebOS)
+              SettingsAction(
+                  id: 'audio_delay',
+                  icon: Icons.av_timer,
+                  title: tr('Audio delay'),
+                  value: AudioDelay.label(prefs.audioDelayMs),
+                  help: tr(
+                      'For sound that is ahead of or behind the picture. Also in the player: Audio sync.'),
+                  run: showAudioDelayAdjuster),
             // Apple TV: mpv's tvOS audio output can't pass a bitstream
             // through (dev-notes/apple-tv-parity-plan.md point 4); 5.1 goes
-            // out as multichannel PCM.
-            if (!isAppleTv)
+            // out as multichannel PCM. An LG TV: its own output decides.
+            if (!isAppleTv && !isWebOS)
               SettingsToggle(
                   id: 'audio_passthrough',
                   icon: Icons.surround_sound_outlined,
@@ -2070,8 +2073,10 @@ class SettingsCatalog {
                   title: tr('Backup & restore'),
                   subtitle: tr('Save everything to a file on this device'),
                   page: (_) => const BackupScreen()),
-            // App Store rules: Apple installs the updates.
-            if (!appStoreBuild)
+            // App Store rules: Apple installs the updates. An LG TV: a new
+            // version is a new .ipk installed by hand, so a check that can
+            // only say "up to date" would mislead.
+            if (!appStoreBuild && !isWebOS)
               SettingsLink(
                   id: 'updates',
                   floating: true,

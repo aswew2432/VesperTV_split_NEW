@@ -35,6 +35,7 @@ import '../widgets/native_video_hole.dart';
 import '../widgets/live_source_drawer.dart';
 import '../widgets/roll_down_menu.dart';
 import '../widgets/subtitle_overlay.dart';
+import '../utils/desktop_platform.dart';
 import '../utils/skip_step.dart';
 import '../services/held_key_swallow.dart';
 import '../services/live_timeshift.dart';
@@ -704,7 +705,11 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
   void _setSwapAudio() {
     _activeCell = 0;
     for (var i = 0; i < _cellCount; i++) {
-      unawaited(_cells[i].controller?.setVolume(i == 0 ? 1.0 : 0.0));
+      // An LG TV's player has no volume of its own (video_player_webos
+      // answers `unsupported`): every tile is audible there.
+      if (!isWebOS) {
+        unawaited(_cells[i].controller?.setVolume(i == 0 ? 1.0 : 0.0));
+      }
     }
     _applyFrameSaver();
   }
@@ -818,7 +823,9 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     }
     if (!mounted) return;
     for (var i = 0; i < _cellCount; i++) {
-      unawaited(_cells[i].controller?.setVolume(i == sound ? 1.0 : 0.0));
+      if (!isWebOS) {
+        unawaited(_cells[i].controller?.setVolume(i == sound ? 1.0 : 0.0));
+      }
     }
     _cells[sound].focusNode.requestFocus();
     _reportTiles();
@@ -888,7 +895,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     _cells[focus].focusNode.requestFocus();
     if (wasActive && _cells[focus].controller != null) {
       // The sound follows the selected screen.
-      unawaited(_cells[focus].controller!.setVolume(1.0));
+      if (!isWebOS) unawaited(_cells[focus].controller!.setVolume(1.0));
       _activeCell = focus;
     }
   }
@@ -1774,7 +1781,9 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
       if (startAt != null && startAt > Duration.zero) {
         await newController.seekTo(startAt);
       }
-      await newController.setVolume(index == _activeCell ? 1.0 : 0.0);
+      if (!isWebOS) {
+        await newController.setVolume(index == _activeCell ? 1.0 : 0.0);
+      }
       await newController.play();
       setState(() {
         cell.channel = channel;
@@ -1848,9 +1857,9 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     if (previousActive == index) return;
     _activeCell = index;
     await Future.wait([
-      if (_cells[previousActive].controller != null)
+      if (!isWebOS && _cells[previousActive].controller != null)
         _cells[previousActive].controller!.setVolume(0.0),
-      if (_cells[index].controller != null)
+      if (!isWebOS && _cells[index].controller != null)
         _cells[index].controller!.setVolume(1.0),
     ]);
     if (mounted) {
@@ -2141,7 +2150,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     // only does this for the main player, and "Open in Multiview" stops that
     // player first (which releases its wakelock) — a Fire Stick fell into
     // its screensaver mid-test.
-    unawaited(WakelockPlus.enable());
+    if (!isWebOS) unawaited(WakelockPlus.enable());
     GlassBlur.videoScreenOpened();
     _statsTimer =
         Timer.periodic(const Duration(seconds: 10), (_) => _logTiles());
@@ -2302,7 +2311,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     // Multiview -> full screen, 16 min without a key). Native zaps reuse the
     // controller, so nothing re-enabled it. The main player's own stop()
     // releases it.
-    if (kept == null) unawaited(WakelockPlus.disable());
+    if (kept == null && !isWebOS) unawaited(WakelockPlus.disable());
     // Nothing plays any more: the TV goes back to its own mode (a screen
     // taken full screen matches its own, PlaybackService.adoptLive).
     if (kept == null && _matchedFor != null) unawaited(DisplayMatch.reset());

@@ -3895,6 +3895,7 @@ const Map<String, String> kIt = {
       "Da un file di backup salvato da VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "questa Apple TV",
+  "this LG TV": "questa LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Accedi a iCloud nelle Impostazioni di questo dispositivo per tenere i backup in iCloud.",
   "iCloud is restricted on this device.":
@@ -4576,4 +4577,28 @@ const Map<String, String> kIt = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Sono stati trovati solo flussi usenet e per ora {app} riproduce usenet solo su Android. Qui, imposta il componente aggiuntivo su un servizio usenet che fornisca link (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Apertura del file usenet…",
+  "Dual source": "Doppia sorgente",
+  "Picture and sound from different sources": "Immagine e audio da sorgenti diverse",
+  "External picture": "Immagine esterna",
+  "External sound": "Audio esterno",
+  "No sound": "Nessun audio",
+  "Sound": "Audio",
+  "This channel's stream": "Stream di questo canale",
+  "External picture…": "Immagine esterna…",
+  "The picture's own sound": "Audio proprio dell'immagine",
+  "The channel's sound": "Audio del canale",
+  "External sound…": "Audio esterno…",
+  "Turn everything off": "Disattiva tutto",
+  "Enter a link": "Inserisci un link",
+  "Enter a stream link or an M3U playlist": "Inserisci un link dello stream o una playlist M3U",
+  "Enter a sound link or an M3U playlist": "Inserisci un link audio o una playlist M3U",
+  "No channels found in this link": "Nessun canale trovato in questo link",
+  "Could not load the playlist: {error}": "Impossibile caricare la playlist: {error}",
+  "Link": "Link",
+  "Mute original video audio": "Disattiva l'audio originale del video",
+  "Unmute original video audio": "Riattiva l'audio originale del video",
+  "Paste from clipboard": "Incolla dagli appunti",
+  "Cancel": "Annulla",
+  "Save": "Salva",
+  "Pick a channel": "Scegli un canale",
 };

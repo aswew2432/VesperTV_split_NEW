@@ -11,8 +11,9 @@ import '../utils/desktop_platform.dart';
 
 Future<void> playYouTubeVideo(BuildContext context, String id, String title,
     {MediaFileInfo? mediaFileInfo}) async {
-  // Linux has no web view plugin: the browser plays it.
-  if (Platform.isLinux || (!Platform.isAndroid && !usesMediaKit)) {
+  // Linux has no web view plugin: the browser plays it. Neither has an LG
+  // TV, which is neither Android nor media_kit (the second clause).
+  if (isLinuxDesktop || (!Platform.isAndroid && !usesMediaKit)) {
     await launchUrl(YouTubeEmbedDocument(id).externalUrl,
         mode: LaunchMode.externalApplication);
     return;

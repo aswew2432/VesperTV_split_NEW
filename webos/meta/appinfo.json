@@ -1,0 +1,22 @@
+{
+    "id": "com.vespertv.app",
+    "version": "1.0.75",
+    "vendor": "VesperTV",
+    "type": "native",
+    "main": "nox_iptv",
+    "title": "VesperTV",
+    "icon": "icon.png",
+    "iconColor": "#000000",
+    "largeIcon": "icon.png",
+    "handlesRelaunch": true,
+    "visible": true,
+    "defaultWindowType": "card",
+    "trustLevel": "default",
+    "locationHint": "none",
+    "noSplashOnLaunch": true,
+    "spinnerOnLaunch": false,
+    "transparent": true,
+    "uiRevision": 2,
+    "requiredACG": [
+    ]
+}

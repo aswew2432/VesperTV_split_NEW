@@ -203,7 +203,7 @@ String get desktopDeviceName => isAppleTv
         ? 'iPhone'
         : Platform.isMacOS
             ? 'Mac'
-            : Platform.isLinux
+            : isLinuxDesktop
                 ? 'Linux'
                 : 'Windows';
 
@@ -532,7 +532,7 @@ bool desktopSoftwareVideo = false;
 /// (`auto-copy`: VA-API on AMD / Intel), so a 4K HEVC channel isn't decoded
 /// by the CPU as well; the drawing alone moves there.
 String? get desktopSoftwareHwdec =>
-    !desktopSoftwareVideo ? null : (Platform.isLinux ? 'auto-copy' : 'no');
+    !desktopSoftwareVideo ? null : (isLinuxDesktop ? 'auto-copy' : 'no');
 
 /// Every computer player's [VideoController] (full screen, mini player,
 /// Multiview, trailers). media_kit_video sets `hwdec` itself when the

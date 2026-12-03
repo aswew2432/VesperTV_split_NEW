@@ -3883,6 +3883,7 @@ const Map<String, String> kEs = {
       "Desde un archivo de copia guardado por VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "este Apple TV",
+  "this LG TV": "este LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Inicia sesión en iCloud en los Ajustes de este dispositivo para guardar copias en iCloud.",
   "iCloud is restricted on this device.":
@@ -4563,4 +4564,28 @@ const Map<String, String> kEs = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Solo se encontraron streams de usenet, y {app} reproduce usenet solo en Android por ahora. Aquí, configura el complemento con un servicio de usenet que envíe enlaces (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Abriendo el archivo de usenet…",
+  "Dual source": "Fuente doble",
+  "Picture and sound from different sources": "Imagen y sonido de fuentes distintas",
+  "External picture": "Imagen externa",
+  "External sound": "Sonido externo",
+  "No sound": "Sin sonido",
+  "Sound": "Sonido",
+  "This channel's stream": "Emisión de este canal",
+  "External picture…": "Imagen externa…",
+  "The picture's own sound": "Sonido propio de la imagen",
+  "The channel's sound": "Sonido del canal",
+  "External sound…": "Sonido externo…",
+  "Turn everything off": "Desactivar todo",
+  "Enter a link": "Introducir un enlace",
+  "Enter a stream link or an M3U playlist": "Introduce un enlace de emisión o una lista M3U",
+  "Enter a sound link or an M3U playlist": "Introduce un enlace de sonido o una lista M3U",
+  "No channels found in this link": "No se encontraron canales en este enlace",
+  "Could not load the playlist: {error}": "No se pudo cargar la lista: {error}",
+  "Link": "Enlace",
+  "Mute original video audio": "Silenciar el sonido original del vídeo",
+  "Unmute original video audio": "Activar el sonido original del vídeo",
+  "Paste from clipboard": "Pegar del portapapeles",
+  "Cancel": "Cancelar",
+  "Save": "Guardar",
+  "Pick a channel": "Elige un canal",
 };

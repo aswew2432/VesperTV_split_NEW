@@ -14,6 +14,7 @@ import 'playlist_manager.dart';
 import 'storage_service.dart';
 import 'desktop_live_recovery.dart';
 import 'desktop_stream_setup.dart';
+import 'dual_source.dart';
 import 'tuliprox.dart';
 
 /// Windows-only holder for a live channel's `Player`/`VideoController`
@@ -169,6 +170,8 @@ class DesktopMiniPlayer {
     _listenForComeback();
     _catchup?.dispose();
     _catchup = null;
+    // Dual source belongs to the channel it was set on in full screen.
+    DualSource.instance.clear();
     final player = _ensurePlayer();
     final leaving = channel.value;
     channel.value = ch;
@@ -289,6 +292,7 @@ class DesktopMiniPlayer {
   /// at it even though a different channel was now also playing on top.
   void clear() {
     _openToken++;
+    DualSource.instance.clear();
     // Its Tuliprox stream ends on the server now ([Tuliprox.release]).
     final leaving = channel.value;
     if (leaving != null) unawaited(Tuliprox.instance.release(leaving));

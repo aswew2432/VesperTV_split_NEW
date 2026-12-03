@@ -618,7 +618,7 @@ class DesktopTimeshift {
   /// `/tmp`, which is memory (tmpfs) on Fedora / Arch: a copy of several GiB
   /// there would sit in RAM (review of the Apple TV merge, 2026-11-30).
   static Future<Directory> _baseDir() async {
-    if (Platform.isLinux) {
+    if (isLinuxDesktop) {
       try {
         return await getApplicationCacheDirectory();
       } catch (_) {}
@@ -654,7 +654,7 @@ class DesktopTimeshift {
   /// GetDiskFreeSpaceExW; macOS / Linux / iOS / tvOS: statvfs.
   static int freeBytes(String path) {
     if (Platform.isWindows) return DesktopRecorder.diskSpace(path).$1;
-    if (!(Platform.isMacOS || Platform.isLinux || Platform.isIOS)) return -1;
+    if (!(Platform.isMacOS || isLinuxDesktop || Platform.isIOS)) return -1;
     try {
       final statvfs = DynamicLibrary.process().lookupFunction<
           Int32 Function(Pointer<Utf8>, Pointer<Uint8>),
@@ -667,7 +667,7 @@ class DesktopTimeshift {
         // Both: f_bsize, f_frsize (unsigned long) first. Darwin's block
         // counts are 32-bit (f_bavail at 24), 64-bit Linux's 64-bit (at 32).
         final frsize = data.getUint64(8, Endian.host);
-        final avail = Platform.isLinux
+        final avail = isLinuxDesktop
             ? data.getUint64(32, Endian.host)
             : data.getUint32(24, Endian.host);
         final free = frsize * avail;

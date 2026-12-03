@@ -3732,6 +3732,7 @@ const Map<String, String> kPl = {
       "Z pliku kopii zapasowej zapisanego przez VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "tym Apple TV",
+  "this LG TV": "tym LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Zaloguj się do iCloud w Ustawieniach tego urządzenia, aby trzymać kopie zapasowe w iCloud.",
   "iCloud is restricted on this device.":
@@ -4409,4 +4410,25 @@ const Map<String, String> kPl = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Znaleziono tylko strumienie usenet, a {app} na razie odtwarza usenet tylko na Androidzie. Tutaj ustaw w dodatku usługę usenet, która wysyła linki (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Otwieranie pliku usenet…",
+  "Dual source": "Podwójne źródło",
+  "Picture and sound from different sources": "Obraz i dźwięk z różnych źródeł",
+  "External picture": "Obraz zewnętrzny",
+  "External sound": "Dźwięk zewnętrzny",
+  "No sound": "Bez dźwięku",
+  "Sound": "Dźwięk",
+  "This channel's stream": "Strumień tego kanału",
+  "External picture…": "Obraz zewnętrzny…",
+  "The picture's own sound": "Własny dźwięk obrazu",
+  "The channel's sound": "Dźwięk kanału",
+  "External sound…": "Dźwięk zewnętrzny…",
+  "Turn everything off": "Wyłącz wszystko",
+  "Enter a link": "Wpisz link",
+  "Enter a stream link or an M3U playlist": "Wpisz link strumienia lub playlistę M3U",
+  "Enter a sound link or an M3U playlist": "Wpisz link dźwięku lub playlistę M3U",
+  "No channels found in this link": "Nie znaleziono kanałów w tym linku",
+  "Could not load the playlist: {error}": "Nie udało się wczytać playlisty: {error}",
+  "Link": "Link",
+  "Mute original video audio": "Wycisz oryginalny dźwięk wideo",
+  "Unmute original video audio": "Włącz oryginalny dźwięk wideo",
+  "Paste from clipboard": "Wklej ze schowka",
 };

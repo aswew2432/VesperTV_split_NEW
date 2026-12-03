@@ -9,6 +9,7 @@ import '../models/channel.dart';
 import '../models/xtream_series.dart';
 import 'catalog_database.dart';
 import 'm3u_parser.dart';
+import '../utils/desktop_platform.dart';
 
 /// An M3U list stored the way an Xtream catalog is: live channels in
 /// memory, movies and episodes in [CatalogDatabase] (episodes grouped into
@@ -73,12 +74,12 @@ class M3uImport {
         return imported;
       });
 
-  /// Windows/Linux (and tests) reach SQLite through FFI; Android, iOS and
-  /// macOS through the sqflite plugin, which a background isolate joins
+  /// Windows/Linux (and tests) reach SQLite through FFI; Android, iOS, macOS
+  /// and LG TVs through the sqflite plugin, which a background isolate joins
   /// with the root isolate's token.
   static bool get _usesFfi =>
       Platform.isWindows ||
-      Platform.isLinux ||
+      isLinuxDesktop ||
       Platform.environment.containsKey('FLUTTER_TEST');
 
   /// Its own function so the isolate's closure only captures what it is

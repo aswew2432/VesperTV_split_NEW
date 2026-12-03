@@ -3785,6 +3785,7 @@ const Map<String, String> kDe = {
       "Aus einer von VesperTV gespeicherten Sicherungsdatei",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "diesem Apple TV",
+  "this LG TV": "diesem LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Melde dich in den Einstellungen dieses Geräts bei iCloud an, um Sicherungen in iCloud zu behalten.",
   "iCloud is restricted on this device.":
@@ -4469,4 +4470,25 @@ const Map<String, String> kDe = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Es wurden nur Usenet-Streams gefunden, und {app} spielt Usenet vorerst nur auf Android ab. Stell das Add-on hier auf einen Usenet-Dienst um, der Links liefert (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Usenet-Datei wird geöffnet…",
+  "Dual source": "Doppelquelle",
+  "Picture and sound from different sources": "Bild und Ton aus verschiedenen Quellen",
+  "External picture": "Externes Bild",
+  "External sound": "Externer Ton",
+  "No sound": "Kein Ton",
+  "Sound": "Ton",
+  "This channel's stream": "Stream dieses Senders",
+  "External picture…": "Externes Bild…",
+  "The picture's own sound": "Eigener Ton des Bildes",
+  "The channel's sound": "Ton des Senders",
+  "External sound…": "Externer Ton…",
+  "Turn everything off": "Alles ausschalten",
+  "Enter a link": "Link eingeben",
+  "Enter a stream link or an M3U playlist": "Stream-Link oder M3U-Playlist eingeben",
+  "Enter a sound link or an M3U playlist": "Ton-Link oder M3U-Playlist eingeben",
+  "No channels found in this link": "Keine Sender in diesem Link gefunden",
+  "Could not load the playlist: {error}": "Playlist konnte nicht geladen werden: {error}",
+  "Link": "Link",
+  "Mute original video audio": "Originalton des Videos stummschalten",
+  "Unmute original video audio": "Originalton des Videos wieder einschalten",
+  "Paste from clipboard": "Aus der Zwischenablage einfügen",
 };

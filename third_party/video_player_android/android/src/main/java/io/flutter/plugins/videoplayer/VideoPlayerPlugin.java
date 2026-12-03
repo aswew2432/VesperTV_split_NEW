@@ -42,6 +42,8 @@ public class VideoPlayerPlugin implements FlutterPlugin, ActivityAware, AndroidV
   @Nullable private NativeVideoSurface nativeVideoSurface;
   // VesperTV patch: native Multiview tiles, see MultiviewTiles.
   @Nullable private MultiviewTiles multiviewTiles;
+  // VesperTV patch: Dual source inside the player (a second sound stream), see DualSourceBridge.
+  @Nullable private DualSourceBridge dualSourceBridge;
 
   /** Register this with the v2 embedding for the plugin to respond to lifecycle callbacks. */
   public VideoPlayerPlugin() {}
@@ -64,6 +66,9 @@ public class VideoPlayerPlugin implements FlutterPlugin, ActivityAware, AndroidV
     nativeVideoSurface = new NativeVideoSurface(binding.getBinaryMessenger(), videoPlayers);
     multiviewTiles =
         new MultiviewTiles(binding.getBinaryMessenger(), videoPlayers, nativeVideoSurface);
+    dualSourceBridge =
+        new DualSourceBridge(
+            binding.getBinaryMessenger(), binding.getApplicationContext(), videoPlayers);
 
     binding
         .getPlatformViewRegistry()
@@ -104,6 +109,10 @@ public class VideoPlayerPlugin implements FlutterPlugin, ActivityAware, AndroidV
       multiviewTiles.dispose();
       multiviewTiles = null;
     }
+    if (dualSourceBridge != null) {
+      dualSourceBridge.dispose();
+      dualSourceBridge = null;
+    }
   }
 
   // VesperTV patch: the native video surface lives in the activity's content view.
@@ -143,6 +152,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, ActivityAware, AndroidV
     // of VideoPlayer. Once https://github.com/flutter/flutter/issues/19358 is resolved this may
     // be replaced with just asserting that videoPlayers.isEmpty().
     // https://github.com/flutter/flutter/issues/20989 tracks this.
+    if (dualSourceBridge != null) dualSourceBridge.releaseAll();
     disposeAllPlayers();
   }
 
@@ -284,6 +294,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, ActivityAware, AndroidV
   public void dispose(long playerId) {
     VideoPlayer player = getPlayer(playerId);
     if (nativeVideoSurface != null) nativeVideoSurface.onPlayerDisposed(playerId);
+    if (dualSourceBridge != null) dualSourceBridge.onPlayerDisposed(playerId);
     try {
       player.dispose();
     } finally {

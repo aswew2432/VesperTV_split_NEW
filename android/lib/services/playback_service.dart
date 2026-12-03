@@ -21,6 +21,8 @@ import '../models/epg_program.dart';
 import '../models/playlist_profile.dart';
 import '../models/stream_drm.dart';
 import '../utils/constants.dart';
+import '../utils/desktop_platform.dart';
+import 'webos_stream_headers.dart';
 import '../widgets/native_video_hole.dart';
 import 'perf_diagnostics.dart';
 import 'playlist_edits.dart' show ProbeResult;
@@ -45,6 +47,7 @@ import 'live_backup_servers.dart';
 import 'live_stream_format.dart';
 import 'live_freeze_guard.dart';
 import 'live_reconnect_log.dart';
+import 'dual_source.dart';
 import 'live_timeshift.dart';
 import '../utils/skip_step.dart';
 import 'subtitle_tracks.dart';
@@ -108,6 +111,7 @@ class PlaybackService extends ChangeNotifier {
     _reconnectLog.start();
     _vodStallLog.start();
     _freezeGuard.start();
+    DualSource.instance.addListener(_applyDualSource);
   }
 
   /// Send log lines for the native player's silent live reconnects.
@@ -251,16 +255,94 @@ class PlaybackService extends ChangeNotifier {
 
   bool _isMuted = false;
 
-  /// Whether the original video audio is muted in the default player.
+  /// Whether the original video audio is muted in the default player
+  /// (Dual source: the viewer's choice, or an external sound replacing it).
   bool get isMuted => _isMuted;
 
-  void toggleMute() {
-    _isMuted = !_isMuted;
-    final c = controller;
-    if (c != null && c.value.isInitialized) {
-      c.setVolume(_isMuted ? 0.0 : 1.0);
+  /// Mutes or unmutes the original video audio. The choice itself lives in
+  /// [DualSource] (one state for every player); this applies it.
+  void setMuted(bool muted) => DualSource.instance.setMuteOriginal(muted);
+
+  void toggleMute() => DualSource.instance.toggleOriginalMuted();
+
+  /// Dual source + HDMI passthrough (Settings > Interface > Audio): whether
+  /// the playing controller was created without its audio renderer, because
+  /// it had to be silent and encoded sound cannot be turned down. Switching
+  /// that renderer off or on while the player runs destabilizes it
+  /// (multiview_screen.dart's audio swap history), so the player is made
+  /// again instead — with or without its audio.
+  bool _dualAudioOff = false;
+
+  /// The playing controller's own sound can simply be turned down: ordinary
+  /// (not encoded) sound, or a controller this service did not create.
+  bool _dualVolumeMute = true;
+
+  /// False while the app itself turns Dual source off (a channel change,
+  /// stop, Multiview): then nothing is made again for a sound that is gone.
+  bool _dualViewerChange = true;
+
+  /// Dual source off because the app is leaving what plays: the listener
+  /// applies it to the player still there, without reopening anything.
+  void _clearDualSource() {
+    _dualViewerChange = false;
+    DualSource.instance.clear();
+    _dualViewerChange = true;
+  }
+
+  /// Dual source changed (player > Dual source): the picture's own sound is
+  /// turned down or given back, and the native second sound stream follows.
+  void _applyDualSource([VideoPlayerHdrController? forController]) {
+    final c = forController ?? controller;
+    if (c == null) return;
+    final muted = DualSource.instance.originalMuted;
+    final changed = _isMuted != muted;
+    _isMuted = muted;
+    if (!isWebOS && c.value.isInitialized && changed) {
+      c.setVolume(muted ? 0.0 : 1.0);
     }
-    notifyListeners();
+    if (changed) notifyListeners();
+    unawaited(DualSource.instance.applyTo(c));
+    final ch = currentChannel;
+    if (_dualViewerChange && !_dualVolumeMute && _dualAudioOff != muted && ch != null) {
+      // Made for the other state: make it again (a new controller, never the
+      // native live reuse — that one keeps its audio renderer as it is).
+      _dualAudioOff = muted;
+      unawaited(play(ch, recordHistory: false, switchSource: true, fresh: true));
+    }
+  }
+
+  /// The player about to become the main one (a channel, a reload, a backup
+  /// server) is made for the viewer's dual-source state. Dual source + HDMI
+  /// passthrough: a player that must be silent is made without its audio
+  /// (see [_dualAudioOff]).
+  void _prepareDualSource() {
+    _dualVolumeMute = !_storage.getAudioPassthrough();
+    _dualAudioOff = DualSource.instance.originalMuted;
+  }
+
+  /// The player takes the viewer's dual-source state: the original's sound
+  /// off, the second sound on it. Call once the controller is initialized
+  /// and before it plays.
+  Future<void> _attachDualSource(VideoPlayerHdrController c) async {
+    if (!_dualVolumeMute && _dualAudioOff) await _disableAudioRenderer(c);
+    _applyDualSource(c);
+  }
+
+  /// Right after the player's creation, before it plays — the only moment
+  /// its audio renderer can be left out safely. The player id only exists
+  /// once the controller is initialized.
+  Future<void> _disableAudioRenderer(VideoPlayerHdrController c) async {
+    final platform = VideoPlayerPlatform.instance;
+    if (platform is! AndroidVideoPlayer) {
+      _dualVolumeMute = true;
+      return;
+    }
+    try {
+      await platform.setAudioTrackTypeDisabled(SubtitleTracks.playerIdOf(c), true);
+    } catch (e) {
+      debugPrint('PlaybackService: dual source could not leave the audio out ($e)');
+      _dualVolumeMute = true;
+    }
   }
 
   /// When a live channel with catch-up was paused (pause = timeshift).
@@ -627,8 +709,11 @@ class PlaybackService extends ChangeNotifier {
   /// Sources). Without it the same channel id is a no-op (the guide's OK on
   /// the playing channel must not restart it), which swallowed every live
   /// Sources pick since +813 (owner photo, TVA Montreal, 2026-11-18).
+  /// [fresh]: never reuse the playing player for the same channel (a new
+  /// controller, also on the native surface) — Dual source with HDMI
+  /// passthrough needs a player created for the other audio state.
   Future<void> play(Channel channel,
-      {bool recordHistory = true, bool switchSource = false}) async {
+      {bool recordHistory = true, bool switchSource = false, bool fresh = false}) async {
     if (channel.url.isEmpty && resolveLive != null) {
       final resolved = await resolveLive!(channel);
       if (resolved == null || resolved.url.isEmpty) {
@@ -641,7 +726,7 @@ class PlaybackService extends ChangeNotifier {
         !NativeVideoSurface.active ||
         textureVideo ||
         currentChannel?.id == channel.id) {
-      return _playChannel(channel, recordHistory, switchSource);
+      return _playChannel(channel, recordHistory, switchSource, fresh);
     }
     final release = NativeVideoSurface.retainForPlayerSwitch();
     _nativeSwitchReleases.add(release);
@@ -651,7 +736,7 @@ class PlaybackService extends ChangeNotifier {
     }
 
     try {
-      await _playChannel(channel, recordHistory, switchSource);
+      await _playChannel(channel, recordHistory, switchSource, fresh);
       final initializing = initFuture;
       if (initializing == null) {
         finish();
@@ -673,7 +758,7 @@ class PlaybackService extends ChangeNotifier {
   }
 
   Future<void> _playChannel(Channel channel,
-      [bool recordHistory = true, bool switchSource = false]) async {
+      [bool recordHistory = true, bool switchSource = false, bool fresh = false]) async {
     if (channel.id != _copyFallbackFor) copyFallbackName = null;
     _announce(tr('Playing {name}', {'name': channel.name}));
     // A queued episode whose stream isn't known yet (Archive Next / auto-
@@ -712,18 +797,26 @@ class PlaybackService extends ChangeNotifier {
     }
     // A Media Hub source switch keeps the title ID (and its resume point)
     // but supplies a different file URL. Only the identical file is a no-op.
-    if (!_replaySame &&
+    if (!fresh &&
+        !_replaySame &&
         currentChannel?.id == channel.id &&
         controller != null &&
         currentChannel?.url == channel.url) {
       return;
     }
-    if (!_replaySame &&
+    if (!fresh &&
+        !_replaySame &&
         currentChannel?.id == channel.id &&
         controller != null &&
         !switchSource &&
         !Channel.isArchiveId(channel.rawId)) {
       return;
+    }
+
+    // Dual source belongs to the channel it was set on: another channel
+    // starts with its own picture and sound.
+    if (currentChannel != null && currentChannel!.id != channel.id) {
+      _clearDualSource();
     }
 
     final gen = ++_playGen;
@@ -757,7 +850,7 @@ class PlaybackService extends ChangeNotifier {
       }
     }
 
-    if (await _reuseNativeLive(channel, openUrl, recordHistory)) return;
+    if (!fresh && await _reuseNativeLive(channel, openUrl, recordHistory)) return;
     if (gen != _playGen) return;
 
     // Before the teardown: it reads currentChannel for the old title's
@@ -816,6 +909,7 @@ class PlaybackService extends ChangeNotifier {
           : null,
     );
     controller = newController;
+    _prepareDualSource();
     _watchRestartLoop(newController, channel);
     switching = false;
     playingSince = DateTime.now();
@@ -824,7 +918,15 @@ class PlaybackService extends ChangeNotifier {
         .initialize(viewType: _viewTypeFor(newController))
         .then((_) async {
       PerfDiagnostics.mark('videoInit');
-      if (_isMuted) await newController.setVolume(0.0);
+      // Dual source: the mute follows the viewer's choice, and a second
+      // sound stream moves over to this player (same channel, new source).
+      // A silent player under HDMI passthrough has to be made without its
+      // audio, which is only possible right after the player's creation and
+      // before it plays — here, not before initialize().
+      await _attachDualSource(newController);
+      // Switched channel meanwhile: this controller is already disposed.
+      if (controller != newController) return;
+      if (_isMuted && !isWebOS) await newController.setVolume(0.0);
       if (controller != newController) return;
       if (session != null) _catchupStarted(session, newController);
       await VodBuffering.configure(newController, channel);
@@ -874,7 +976,7 @@ class PlaybackService extends ChangeNotifier {
       // Fire TV/Android TV boxes otherwise sleep the screen mid-stream on
       // idle-input timeout, exactly like they would for any non-video app —
       // there was nothing here telling the OS playback is active.
-      unawaited(WakelockPlus.enable());
+      if (!isWebOS) unawaited(WakelockPlus.enable());
       // Trakt/Simkl: titles registered by their page, provider movies by
       // their TMDB id (a no-op otherwise).
       if (!channel.transientPlayback) {
@@ -2024,6 +2126,14 @@ class PlaybackService extends ChangeNotifier {
       // technique as [_retryOnBackupServers] — disposing the dead
       // controller before the new one is proven just guarantees a black
       // screen if this attempt fails too.
+      // The replacement takes the viewer's dual-source state over (the
+      // second sound moves to it; it does not start again).
+      _prepareDualSource();
+      await _attachDualSource(newController);
+      if (currentChannel?.id != channel.id) {
+        unawaited(newController.dispose());
+        return;
+      }
       final previous = controller;
       controller = newController;
       _watchRestartLoop(newController, channel);
@@ -2163,6 +2273,13 @@ class PlaybackService extends ChangeNotifier {
         // Only now is the old one safe to drop — disposing before the
         // replacement is proven just guarantees a black screen if this
         // candidate turns out to be down too.
+        // The replacement takes the viewer's dual-source state over.
+        _prepareDualSource();
+        await _attachDualSource(retryController);
+        if (currentChannel?.id != channel.id) {
+          unawaited(retryController.dispose());
+          return false;
+        }
         final previous = controller;
         controller = retryController;
         _watchRestartLoop(retryController, channel);
@@ -2218,6 +2335,9 @@ class PlaybackService extends ChangeNotifier {
     final c = liveHandover;
     final ch = currentChannel;
     if (c == null || ch == null) return null;
+    // Multiview has its own sound per tile: no second sound, no mute, no
+    // external picture goes over with the player.
+    _clearDualSource();
     _nativeZapGeneration++;
     _playGen++;
     _catchupGen++;
@@ -2280,8 +2400,11 @@ class PlaybackService extends ChangeNotifier {
     reconnectStatus = null;
     switching = false;
     _watchRestartLoop(c, channel);
-    await c.setVolume(1.0);
-    unawaited(WakelockPlus.enable());
+    if (!isWebOS) await c.setVolume(1.0);
+    // A Multiview cell: plain sound the volume can turn down.
+    _dualVolumeMute = true;
+    _applyDualSource();
+    if (!isWebOS) unawaited(WakelockPlus.enable());
     // A Multiview screen taken full screen: its own rate and resolution.
     unawaited(DisplayMatch.start(_storage, c, () => controller == c));
     notifyListeners();
@@ -2340,6 +2463,10 @@ class PlaybackService extends ChangeNotifier {
   Future<void> stop() async {
     _noteCatchupPlace(leaving: true);
     _stopTimeshift();
+    // Nothing plays any more: no second sound, no external picture.
+    _clearDualSource();
+    _dualAudioOff = false;
+    _dualVolumeMute = true;
     _nativeZapGeneration++;
     _playGen++;
     _catchupGen++;
@@ -2459,7 +2586,7 @@ class PlaybackService extends ChangeNotifier {
     controller = null;
     playingSince = null;
     initFuture = null;
-    unawaited(WakelockPlus.disable());
+    if (!isWebOS) unawaited(WakelockPlus.disable());
     await old?.dispose();
   }
 
@@ -2492,6 +2619,7 @@ class PlaybackService extends ChangeNotifier {
   @override
   void dispose() {
     _stopTimeshift();
+    DualSource.instance.removeListener(_applyDualSource);
     _reconnectLog.dispose();
     _vodStallLog.dispose();
     _freezeGuard.dispose();
@@ -2673,6 +2801,10 @@ VideoPlayerHdrController streamController(
       options: videoPlayerOptions,
     );
   }
+  // An LG TV: video_player_webos answers `unsupported` to setMixWithOthers,
+  // and video_player_hdr calls it for any options at all, so the player has
+  // to start with none. (A TV has no audio focus to opt out of anyway.)
+  if (isWebOS) videoPlayerOptions = null;
   // A recording (RecordingService.channelFor): a local .ts file.
   if (url.startsWith('/')) {
     return VideoPlayerHdrController.file(File(url),
@@ -2697,7 +2829,7 @@ VideoPlayerHdrController streamController(
   return VideoPlayerHdrController.networkUrl(
     uri,
     formatHint: hls ? VideoFormat.hls : null,
-    httpHeaders: httpHeaders,
+    httpHeaders: webosPlayerHeaders(uri, httpHeaders),
     closedCaptionFile: closedCaptionFile,
     videoPlayerOptions: videoPlayerOptions,
   );

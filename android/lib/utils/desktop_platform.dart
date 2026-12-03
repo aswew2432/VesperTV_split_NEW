@@ -3,23 +3,35 @@ import 'dart:io';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 
+export 'webos_flag.dart' show isWebOS;
+
 /// True on a computer (Windows, macOS or Linux): the media_kit player stack
 /// (`DesktopPlayerScreen`, `DesktopMiniPlayer`), window_manager, mouse
 /// layouts. Everything else is the Android stack (video_player_hdr + the
 /// app's Kotlin channels), which a desktop never reaches.
 ///
+/// An LG TV is "Linux" to dart:io — the webOS SDK bakes no target OS into
+/// the kernel — but it is not a computer: it runs the Android TV stack on
+/// the webOS plugins. So it must never answer true here, and where the code
+/// used to ask `Platform.isLinux` it now asks [isLinuxDesktop].
+///
 /// Use `Platform.isWindows` only for what is really Windows: drive letters,
 /// WebView2, the `.zip` release asset, `Documents\VesperTV` naming.
 bool get isDesktop =>
-    Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    Platform.isWindows || Platform.isMacOS || isLinuxDesktop;
+
+/// A Linux computer, never an LG TV ([isWebOS]).
+bool get isLinuxDesktop => Platform.isLinux && !isWebOS;
 
 /// [isDesktop] for presentation and layout decisions that follow Flutter's
 /// target platform instead of dart:io, so widget tests can exercise either
-/// layout on any host. Same answer as [isDesktop] on a real device.
+/// layout on any host. Same answer as [isDesktop] on a real device (a TV
+/// reports `TargetPlatform.linux` too, hence the [isWebOS] check).
 bool get isDesktopTarget =>
-    defaultTargetPlatform == TargetPlatform.windows ||
-    defaultTargetPlatform == TargetPlatform.macOS ||
-    defaultTargetPlatform == TargetPlatform.linux;
+    !isWebOS &&
+    (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux);
 
 /// True where playback goes through media_kit (mpv): the computers plus
 /// iPhone/iPad. Apple's own player (video_player's iOS backend, AVPlayer)

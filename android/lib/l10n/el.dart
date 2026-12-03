@@ -3856,6 +3856,7 @@ const Map<String, String> kEl = {
       "Από αρχείο αντιγράφου ασφαλείας που αποθήκευσε το VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "Apple TV",
+  "this LG TV": "LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Συνδεθείτε στο iCloud από τις Ρυθμίσεις αυτής της συσκευής για να κρατάτε αντίγραφα ασφαλείας στο iCloud.",
   "iCloud is restricted on this device.":
@@ -4538,4 +4539,25 @@ const Map<String, String> kEl = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Βρέθηκαν μόνο ροές usenet και το {app} παίζει usenet μόνο σε Android προς το παρόν. Εδώ, ρυθμίστε το πρόσθετο σε μια υπηρεσία usenet που στέλνει συνδέσμους (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Άνοιγμα του αρχείου usenet…",
+  "Dual source": "Διπλή πηγή",
+  "Picture and sound from different sources": "Εικόνα και ήχος από διαφορετικές πηγές",
+  "External picture": "Εξωτερική εικόνα",
+  "External sound": "Εξωτερικός ήχος",
+  "No sound": "Χωρίς ήχο",
+  "Sound": "Ήχος",
+  "This channel's stream": "Ροή αυτού του καναλιού",
+  "External picture…": "Εξωτερική εικόνα…",
+  "The picture's own sound": "Ο ίδιος ήχος της εικόνας",
+  "The channel's sound": "Ήχος του καναλιού",
+  "External sound…": "Εξωτερικός ήχος…",
+  "Turn everything off": "Απενεργοποίηση όλων",
+  "Enter a link": "Εισαγωγή συνδέσμου",
+  "Enter a stream link or an M3U playlist": "Εισαγάγετε σύνδεσμο ροής ή λίστα M3U",
+  "Enter a sound link or an M3U playlist": "Εισαγάγετε σύνδεσμο ήχου ή λίστα M3U",
+  "No channels found in this link": "Δεν βρέθηκαν κανάλια σε αυτόν τον σύνδεσμο",
+  "Could not load the playlist: {error}": "Δεν ήταν δυνατή η φόρτωση της λίστας: {error}",
+  "Link": "Σύνδεσμος",
+  "Mute original video audio": "Σίγαση του αρχικού ήχου του βίντεο",
+  "Unmute original video audio": "Επαναφορά του αρχικού ήχου του βίντεο",
+  "Paste from clipboard": "Επικόλληση από το πρόχειρο",
 };

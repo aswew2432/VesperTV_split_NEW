@@ -19,6 +19,7 @@ import '../services/playlist_manager.dart';
 import '../services/addon_service.dart';
 import '../services/storage_service.dart';
 import '../services/subtitle_tracks.dart';
+import '../utils/desktop_platform.dart';
 import '../utils/subtitle_style.dart';
 import '../services/audio_track_preferences.dart';
 import '../services/catchup_session.dart';
@@ -42,7 +43,8 @@ import '../utils/scrub_steps.dart';
 import '../utils/skip_step.dart';
 import 'skip_step_picker.dart';
 import 'player_pill.dart';
-import '../services/dual_source_launch.dart';
+import '../services/dual_source.dart';
+import 'dual_source_sheet.dart';
 import '../services/live_timeshift.dart';
 import '../utils/video_fit.dart';
 
@@ -785,20 +787,23 @@ class PlayerControls extends StatelessWidget {
       // Every stream, not only multi-track ones: the
       // sound can be off on any channel (Shield +
       // soundbar user, 2026-11-05).
-      (
-        'audio_sync',
-        LabeledIconButton(
-          icon: Icons.av_timer,
-          label: tr('Audio sync'),
-          detail: audioDelay == null || audioDelay == 0
-              ? null
-              : '${audioDelay > 0 ? '+' : '-'}${audioDelay.abs()} ms',
-          onPressed: () {
-            onActivity?.call();
-            showAudioDelayAdjuster(context);
-          },
-        )
-      ),
+      // Not on an LG TV: the TV's own pipeline plays picture and sound
+      // together and the app cannot shift one against the other.
+      if (!isWebOS)
+        (
+          'audio_sync',
+          LabeledIconButton(
+            icon: Icons.av_timer,
+            label: tr('Audio sync'),
+            detail: audioDelay == null || audioDelay == 0
+                ? null
+                : '${audioDelay > 0 ? '+' : '-'}${audioDelay.abs()} ms',
+            onPressed: () {
+              onActivity?.call();
+              showAudioDelayAdjuster(context);
+            },
+          )
+        ),
       // How far the -/+ buttons jump (Settings > Playback > Player > Skip
       // buttons) from the player (owner, 2026-11-25). Where they jump:
       // movies, episodes, catch-up and paused live TV. No "15 s" under it
@@ -845,30 +850,49 @@ class PlayerControls extends StatelessWidget {
           )
         ),
       if (channel != null) ...[
+        // Both follow DualSource.instance (one state for every player):
+        // the mute of the picture's own sound, and the sheet that picks an
+        // external picture / sound (owner, 2026-12-03: in the player itself,
+        // not a separate one).
         (
           'mute_original',
-          LabeledIconButton(
-            icon: playback?.isMuted == true ? Icons.volume_off : Icons.volume_up,
-            label: playback?.isMuted == true
-                ? tr('Unmute original video audio')
-                : tr('Mute original video audio'),
-            shortLabel: playback?.isMuted == true ? tr('Unmute') : tr('Mute'),
-            onPressed: () {
-              onActivity?.call();
-              playback?.toggleMute();
+          AnimatedBuilder(
+            animation: DualSource.instance,
+            builder: (context, _) {
+              final muted = DualSource.instance.originalMuted;
+              return LabeledIconButton(
+                icon: muted ? Icons.volume_off : Icons.volume_up,
+                label: muted
+                    ? tr('Unmute original video audio')
+                    : tr('Mute original video audio'),
+                shortLabel: muted ? tr('Unmute') : tr('Mute'),
+                onPressed: () {
+                  onActivity?.call();
+                  playback?.toggleMute();
+                },
+              );
             },
           )
         ),
         (
           'dual_source',
-          LabeledIconButton(
-            icon: Icons.layers_outlined,
-            label: tr('Open with dual source / Timeshift'),
-            shortLabel: tr('Dual source'),
-            onPressed: () {
-              onActivity?.call();
-              openDualSourcePlayer(context, channel!);
-            },
+          AnimatedBuilder(
+            animation: DualSource.instance,
+            builder: (context, _) => LabeledIconButton(
+              icon: Icons.layers_outlined,
+              label: tr('Picture and sound from different sources'),
+              shortLabel: tr('Dual source'),
+              detail: DualSource.instance.detail,
+              onPressed: () {
+                onActivity?.call();
+                final p = playback;
+                if (p == null) return;
+                showDualSourceSheet(context,
+                    channel: channel!,
+                    applyVideoUrl: (url, headers, own) =>
+                        applyDualVideoUrl(p, channel!, url, headers, own));
+              },
+            ),
           )
         ),
       ],

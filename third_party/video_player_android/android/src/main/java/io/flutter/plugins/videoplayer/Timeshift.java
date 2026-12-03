@@ -58,6 +58,9 @@ final class Timeshift {
   static final long MAX_DISK = 6L * 1024 * 1024 * 1024;
   /** Under this much room on storage: memory only. */
   static final long MIN_DISK = 256L * 1024 * 1024;
+
+  /** This copy's own cap on storage (Dual source's second sound asks for less). */
+  private long maxDisk = MAX_DISK;
   /** Memory only: ~30 s of an 8 Mbit/s channel (a replay, a short pause). */
   static final long MEMORY_CAP = 32L * 1024 * 1024;
   /** A reader waits this long for new bytes before failing (the writer reconnects first). */
@@ -191,6 +194,14 @@ final class Timeshift {
   // ---------------------------------------------------------------- arming
 
   /**
+   * A smaller cap for a second copy of another stream (Dual source's sound): the storage is
+   * shared with the picture's copy.
+   */
+  void setMaxDisk(long bytes) {
+    maxDisk = Math.max(MIN_DISK, Math.min(MAX_DISK, bytes));
+  }
+
+  /**
    * Switches the rolling copy on for this stream, keeping [minutes] at most. Null when on, else
    * why not. The copy starts at the player's next read (its connection becomes the writer's).
    */
@@ -206,7 +217,7 @@ final class Timeshift {
       long room = usable - DISK_RESERVE;
       if (room >= MIN_DISK) {
         memoryOnly = false;
-        capBytes = Math.min(MAX_DISK, room);
+        capBytes = Math.min(maxDisk, room);
         File d = new File(root, "ring-" + nextId.incrementAndGet() + "-" + clock.nowMs());
         if (!d.mkdirs() && !d.isDirectory()) {
           memoryOnly = true;

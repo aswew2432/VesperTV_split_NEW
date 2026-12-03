@@ -75,14 +75,17 @@ class BackupService {
   /// backups (a Reddit user, 2026-11-20: weekly only was too fixed).
   static const intervalChoices = [1, 3, 7, 14, 30];
 
+  /// An LG TV too: plain files in the app's own folder
+  /// (`path_provider_webos`), like Windows. "Restore from a file" and
+  /// "Export" need a file picker and stay hidden there.
   static bool get supported =>
-      Platform.isAndroid || isDesktop || Platform.isIOS;
+      Platform.isAndroid || isDesktop || Platform.isIOS || isWebOS;
 
   /// Where the files go, as the user would look for it. macOS keeps them in
   /// the sandbox container (hidden from Finder): Export saves a copy.
   static String get locationLabel => Platform.isWindows
       ? r'Documents\VesperTV'
-      : Platform.isLinux
+      : isLinuxDesktop
           ? '~/Documents/VesperTV'
           : Platform.isMacOS
               ? tr('the app\'s own storage')
@@ -92,7 +95,9 @@ class BackupService {
                   // (UIFileSharingEnabled + LSSupportsOpeningDocumentsInPlace).
                   : Platform.isIOS
                       ? 'Files > On My iPhone > VesperTV > VesperTV'
-                      : 'Download/VesperTV';
+                      : isWebOS
+                          ? tr('this LG TV')
+                          : 'Download/VesperTV';
 
   /// The chosen backup folder's name (iPhone / iPad), or null for the
   /// usual place ([locationLabel]).

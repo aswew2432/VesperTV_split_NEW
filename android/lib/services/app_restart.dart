@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../utils/desktop_platform.dart';
+
 /// Closes VesperTV and opens it again. Every service keeps the setup it
 /// loaded in memory, so settings that sync holds for "the next launch"
 /// (playlists, Media Hub sources...) only load on a cold start.
@@ -11,7 +13,8 @@ Future<void> restartApp() async {
       // MainActivity queues a fresh launch, then ends this process.
       await const MethodChannel('com.nox.nox_iptv/device_type')
           .invokeMethod<bool>('restartApp');
-    } else if (Platform.isWindows || Platform.isLinux) {
+    } else if (Platform.isWindows || isLinuxDesktop) {
+      // (An LG TV has no way to start itself again: it only closes.)
       await Process.start(Platform.resolvedExecutable, const [],
           mode: ProcessStartMode.detached);
     }

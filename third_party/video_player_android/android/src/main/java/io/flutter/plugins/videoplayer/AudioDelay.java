@@ -29,6 +29,11 @@ public final class AudioDelay extends ForwardingAudioSink {
     delayUs = Math.max(-MAX_MS, Math.min(MAX_MS, ms)) * 1000L;
   }
 
+  /** The delay in microseconds as applied (0 = off). Dual source's second sound follows it. */
+  public static long delayUs() {
+    return delayUs;
+  }
+
   public static AudioSink wrap(@NonNull AudioSink sink) {
     return new AudioDelay(sink);
   }

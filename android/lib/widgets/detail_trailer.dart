@@ -421,10 +421,13 @@ class TrailerVideoState extends State<TrailerVideo> {
             // YouTube's HD trailers come as an HLS playlist.
             formatHint:
                 widget.uri.path.endsWith('.m3u8') ? VideoFormat.hls : null,
-            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+            // An LG TV's player has no audio focus to mix with and no
+            // volume of its own: both calls answer `unsupported`.
+            videoPlayerOptions:
+                isWebOS ? null : VideoPlayerOptions(mixWithOthers: true));
         await controller.initialize(viewType: VideoViewType.textureView);
         if (_closed != null) return;
-        await controller.setVolume(1);
+        if (!isWebOS) await controller.setVolume(1);
         if (_closed != null) return;
         controller.addListener(_androidChanged);
         await controller.play();

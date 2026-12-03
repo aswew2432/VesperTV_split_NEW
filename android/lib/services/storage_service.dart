@@ -14,6 +14,7 @@ import 'sync_profile_match.dart' show syncProfileNameKey;
 import '../utils/adult_groups.dart';
 import '../utils/app_store.dart';
 import '../utils/constants.dart';
+import '../utils/desktop_platform.dart';
 import 'auto_start.dart';
 
 /// Wraps [SharedPreferences] for small settings values, and the OS temp
@@ -535,7 +536,7 @@ class StorageService {
   /// Software video). Device-only. On by default on Linux, where the GPU
   /// path shows wrong colours (see `desktopSoftwareVideo`).
   bool getDesktopSoftwareVideo() =>
-      _prefs.getBool('vesper_desktop_software_video') ?? Platform.isLinux;
+      _prefs.getBool('vesper_desktop_software_video') ?? isLinuxDesktop;
   Future<void> setDesktopSoftwareVideo(bool value) =>
       _prefs.setBool('vesper_desktop_software_video', value);
 

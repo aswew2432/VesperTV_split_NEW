@@ -3903,6 +3903,7 @@ const Map<String, String> kFr = {
       "Depuis un fichier de sauvegarde créé par VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "cette Apple TV",
+  "this LG TV": "cette LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Connectez-vous à iCloud dans les Réglages de cet appareil pour garder des sauvegardes dans iCloud.",
   "iCloud is restricted on this device.":
@@ -4587,4 +4588,28 @@ const Map<String, String> kFr = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Seuls des flux usenet ont été trouvés, et {app} ne lit l’usenet que sur Android pour l’instant. Ici, réglez le module sur un service usenet qui donne des liens (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "Ouverture du fichier usenet…",
+  "Dual source": "Double source",
+  "Picture and sound from different sources": "Image et son de sources différentes",
+  "External picture": "Image externe",
+  "External sound": "Son externe",
+  "No sound": "Pas de son",
+  "Sound": "Son",
+  "This channel's stream": "Flux de cette chaîne",
+  "External picture…": "Image externe…",
+  "The picture's own sound": "Son propre de l'image",
+  "The channel's sound": "Son de la chaîne",
+  "External sound…": "Son externe…",
+  "Turn everything off": "Tout désactiver",
+  "Enter a link": "Saisir un lien",
+  "Enter a stream link or an M3U playlist": "Saisissez un lien de flux ou une playlist M3U",
+  "Enter a sound link or an M3U playlist": "Saisissez un lien audio ou une playlist M3U",
+  "No channels found in this link": "Aucune chaîne trouvée dans ce lien",
+  "Could not load the playlist: {error}": "Impossible de charger la playlist : {error}",
+  "Link": "Lien",
+  "Mute original video audio": "Couper le son original de la vidéo",
+  "Unmute original video audio": "Réactiver le son original de la vidéo",
+  "Paste from clipboard": "Coller depuis le presse-papiers",
+  "Cancel": "Annuler",
+  "Save": "Enregistrer",
+  "Pick a channel": "Choisir une chaîne",
 };

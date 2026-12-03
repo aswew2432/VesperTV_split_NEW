@@ -3897,6 +3897,7 @@ const Map<String, String> kPt = {
       "A partir de um ficheiro de cópia guardado pelo VesperTV",
   // Backup folder (iPhone / iPad) + iCloud backups (2026-11-22).
   "this Apple TV": "esta Apple TV",
+  "this LG TV": "esta LG TV",
   "Sign in to iCloud in this device's Settings to keep backups in iCloud.":
       "Inicia sessão no iCloud nas Definições deste dispositivo para guardar cópias no iCloud.",
   "iCloud is restricted on this device.":
@@ -4576,4 +4577,28 @@ const Map<String, String> kPt = {
   "Only usenet streams were found, and {app} plays usenet on Android only for now. Here, set the add-on to a usenet service that sends links (TorBox, Easynews, NzbDAV…).":
       "Só foram encontradas transmissões usenet, e por agora a {app} só reproduz usenet no Android. Aqui, configure o suplemento com um serviço usenet que envie ligações (TorBox, Easynews, NzbDAV…).",
   "Opening the usenet file…": "A abrir o ficheiro usenet…",
+  "Dual source": "Fonte dupla",
+  "Picture and sound from different sources": "Imagem e som de fontes diferentes",
+  "External picture": "Imagem externa",
+  "External sound": "Som externo",
+  "No sound": "Sem som",
+  "Sound": "Som",
+  "This channel's stream": "Transmissão deste canal",
+  "External picture…": "Imagem externa…",
+  "The picture's own sound": "Som próprio da imagem",
+  "The channel's sound": "Som do canal",
+  "External sound…": "Som externo…",
+  "Turn everything off": "Desativar tudo",
+  "Enter a link": "Introduzir uma ligação",
+  "Enter a stream link or an M3U playlist": "Introduza uma ligação de transmissão ou uma lista M3U",
+  "Enter a sound link or an M3U playlist": "Introduza uma ligação de som ou uma lista M3U",
+  "No channels found in this link": "Não foram encontrados canais nesta ligação",
+  "Could not load the playlist: {error}": "Não foi possível carregar a lista: {error}",
+  "Link": "Ligação",
+  "Mute original video audio": "Silenciar o som original do vídeo",
+  "Unmute original video audio": "Ativar o som original do vídeo",
+  "Paste from clipboard": "Colar da área de transferência",
+  "Cancel": "Cancelar",
+  "Save": "Guardar",
+  "Pick a channel": "Escolha um canal",
 };

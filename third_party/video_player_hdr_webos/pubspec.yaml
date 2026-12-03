@@ -1,0 +1,22 @@
+# VesperTV's webOS build copy of video_player_hdr 1.2.0 — see VESPERTV.md.
+#
+# Differences from the pub.dev package of the same version: no Android / iOS /
+# macOS / web platform declarations and none of their implementation packages
+# (an LG TV has only the webOS implementation, which the app depends on
+# directly: third_party/video_player_webos), and SDK bounds the flutter-webOS
+# SDK's Flutter 3.38.10 satisfies. The Dart code under lib/ is unchanged.
+name: video_player_hdr
+description: A fork of video_player with HDR support (VesperTV's webOS build copy)
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  collection: ^1.18.0
+  flutter:
+    sdk: flutter
+  html: ^0.15.0
+  video_player_platform_interface: ^6.9.0

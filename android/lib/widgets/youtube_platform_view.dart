@@ -6,6 +6,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/youtube_embed.dart';
+import '../utils/desktop_platform.dart';
 
 typedef YouTubeViewBuilder = Widget Function(
     YouTubeEmbedDocument document,
@@ -43,7 +44,9 @@ class _YouTubePlatformViewState extends State<YouTubePlatformView> {
     try {
       // flutter_inappwebview has no Linux version: report an error so
       // callers fall back (detail trailers keep the artwork).
-      if (Platform.isLinux) throw UnsupportedError('No web view on Linux');
+      if (isLinuxDesktop || isWebOS) {
+        throw UnsupportedError('No web view on this device');
+      }
       if (Platform.isWindows) {
         if (await WebViewEnvironment.getAvailableVersion() == null) {
           throw StateError('WebView2 unavailable');
