@@ -32,7 +32,28 @@ jobs:
           flutter-version: 3.47.9
           cache: true
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
+      # The whole analyzer output goes into the run's summary (and the first
+      # ten errors become annotations), so a failure can be read without
+      # downloading the log.
+      - name: Analyze
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos > analyze.log 2>&1
+          code=$?
+          cat analyze.log
+          {
+            echo "## flutter analyze (exit $code)"
+            echo '```'
+            head -c 500000 analyze.log
+            echo
+            echo '...'
+            tail -c 300000 analyze.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^ *error ' analyze.log | head -10 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit $code
       - run: flutter test
 
   native:
