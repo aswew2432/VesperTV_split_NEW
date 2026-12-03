@@ -53,23 +53,11 @@ jobs:
         # 2026-11-30; passed again from 23:37 UTC unchanged): Flutter drops a failed
         # Run Script phase (flutter assemble, native-asset hooks) from the
         # result bundle and never prints the script's own output. The whole
-        # log is the build-ios-log artifact; a failure shows the errors here.
+        # log is the build-ios-log artifact; tools/ci/run_logged.sh also puts
+        # the errors of a failure into the run's annotations.
         run: |
-          set +e
-          flutter build ios --release --no-codesign -v > build-ios.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then
-            echo "::group::Errors (flutter -v / xcodebuild)"
-            grep -nE "error:|\*\* BUILD FAILED|Command .* failed|Error \(Xcode\)|Target .* failed|exited with|Unhandled exception|Oops|Failed to|HookError" build-ios.log \
-              | grep -vE "warning:|deprecated" | head -80
-            echo "::endgroup::"
-            echo "::group::Last 200 lines"
-            tail -200 build-ios.log
-            echo "::endgroup::"
-          else
-            grep -E "Xcode build done|Built build/" build-ios.log
-          fi
-          exit $code
+          tools/ci/run_logged.sh -q build-ios.log "iOS build" \
+            flutter build ios --release --no-codesign -v
         shell: bash
         env:
           LANG: en_US.UTF-8

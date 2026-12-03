@@ -86,7 +86,7 @@ jobs:
           flutter-webos precache
 
       - name: Build webOS (release)
-        run: bash tools/webos/build.sh --release 2>&1 | tee build-webos.log; exit ${PIPESTATUS[0]}
+        run: tools/ci/run_logged.sh build-webos.log "webOS build" bash tools/webos/build.sh --release
         shell: bash
 
       - name: List the built .ipk

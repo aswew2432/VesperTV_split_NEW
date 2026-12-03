@@ -46,7 +46,7 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - name: Build Linux (release)
-        run: flutter build linux --release 2>&1 | tee build-linux.log; exit ${PIPESTATUS[0]}
+        run: tools/ci/run_logged.sh build-linux.log "Linux build" flutter build linux --release
         shell: bash
       - name: Package
         # The binary needs its lib/ and data/ folders beside it: ship the

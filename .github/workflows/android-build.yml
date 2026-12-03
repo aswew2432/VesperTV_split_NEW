@@ -96,27 +96,17 @@ jobs:
         shell: bash
         env:
           RELEASE: ${{ inputs.release_tag != '' }}
+        # tools/ci/run_logged.sh keeps the verbose log in build-android.log
+        # and, when the build fails, puts the errors into the run's
+        # annotations as well.
         run: |
           if [ "$RELEASE" = "true" ]; then
-            build="flutter build apk --release -v"
+            args="--release"
           else
-            build="flutter build apk --release --split-per-abi -v"
+            args="--release --split-per-abi"
           fi
-          set +e
-          $build > build-android.log 2>&1
-          code=$?
-          if [ $code -ne 0 ]; then
-            echo "::group::Errors"
-            grep -nE "error:|FAILURE|BUILD FAILED|What went wrong|Unhandled exception|Oops|Failed to|HookError|Exception:" build-android.log \
-              | grep -vE "warning:" | head -80
-            echo "::endgroup::"
-            echo "::group::Last 200 lines"
-            tail -200 build-android.log
-            echo "::endgroup::"
-          else
-            grep -E "Built build/|app-arm|app-x86" build-android.log | head
-          fi
-          exit $code
+          tools/ci/run_logged.sh -q build-android.log "Android build" \
+            flutter build apk $args -v
 
       - name: List built APKs
         if: always()

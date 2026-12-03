@@ -53,7 +53,7 @@ jobs:
           sed -i 's/^set(APPLICATION_ID "com.nox.nox_iptv")/set(APPLICATION_ID "app.vespertv.VesperTV")/' linux/CMakeLists.txt
           grep -n 'APPLICATION_ID "app.vespertv.VesperTV"' linux/CMakeLists.txt
       - name: Build Linux (release)
-        run: flutter build linux --release 2>&1 | tee build-linux.log; exit ${PIPESTATUS[0]}
+        run: tools/ci/run_logged.sh build-linux.log "Linux build (Flatpak bundle)" flutter build linux --release
         shell: bash
       - name: Bundle
         id: bundle

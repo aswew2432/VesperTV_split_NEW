@@ -42,7 +42,7 @@ jobs:
       - run: flutter pub get
       - name: Build macOS (release, unsigned)
         # CocoaPods is preinstalled on the runner; flutter runs pod install.
-        run: flutter build macos --release 2>&1 | tee build-macos.log; exit ${PIPESTATUS[0]}
+        run: tools/ci/run_logged.sh build-macos.log "macOS build" flutter build macos --release
         shell: bash
         env:
           LANG: en_US.UTF-8

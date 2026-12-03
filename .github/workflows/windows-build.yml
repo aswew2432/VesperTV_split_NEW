@@ -49,17 +49,15 @@ jobs:
           $ErrorActionPreference = 'Continue'
           flutter build windows --release 2>&1 | Tee-Object -FilePath build-windows.log
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "::group::Errors"
-            Select-String -Path build-windows.log -Pattern 'error|Error|FAILURE|Exception' |
-              Select-Object -First 80 | ForEach-Object { $_.Line }
-            Write-Host "::endgroup::"
+            # The errors go into the run's annotations as well as the log.
+            python tools/ci/report_failure.py --log build-windows.log --title "Windows build" --exit-code $LASTEXITCODE
             exit $LASTEXITCODE
           }
 
       - name: List the built files
         if: always()
         shell: pwsh
-        run: Get-ChildItem build\windows\x64\runner\Release | Select-Object Name, Length
+        run: Get-ChildItem build\windows\x64\runner\Release -ErrorAction SilentlyContinue | Select-Object Name, Length
 
       # The binary needs its DLLs, data/ and the mpv libraries beside it: ship
       # the whole Release folder, files at the root of the zip (what the
