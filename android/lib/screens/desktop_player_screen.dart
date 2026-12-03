@@ -2563,6 +2563,35 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
                 key: ValueKey(_currentChannel.id),
                 player: _player,
                 channel: _currentChannel),
+            // Dual source (owner, 2026-12-03): the picture and the sound can
+            // come from different links, and the stream's own sound can be
+            // turned off — the same two controls as Android's player tiles.
+            // They were only on the remote's options row and the iPhone pill
+            // before, so a computer's bar (Linux, Windows, macOS) had no way
+            // in at all.
+            AnimatedBuilder(
+              animation: DualSource.instance,
+              builder: (context, _) {
+                final d = DualSource.instance;
+                return Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    icon: Icon(
+                        d.originalMuted ? Icons.volume_off : Icons.volume_up,
+                        color: Colors.white),
+                    tooltip: d.originalMuted
+                        ? tr('Unmute original video audio')
+                        : tr('Mute original video audio'),
+                    onPressed: d.toggleOriginalMuted,
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.layers_outlined,
+                        color: d.active ? Colors.amber : Colors.white),
+                    tooltip: tr('Picture and sound from different sources'),
+                    onPressed: _openDualSource,
+                  ),
+                ]);
+              },
+            ),
             // The TV's own remote sets the volume; the slider would also
             // keep Left / Right for itself.
             if (!_tv) _DesktopVolume(player: _player),
