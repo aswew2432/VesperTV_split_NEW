@@ -1,0 +1,141 @@
+# LG TV (webOS) build: VesperTV as an installable .ipk, built with LG's own
+# flutter-webOS SDK (dev-notes/webos.md).
+#
+# The SDK is an extension of the Flutter SDK that adds a webOS target: it
+# fetches its own pinned Flutter (3.38.10 at the time of writing, older than
+# the 3.47.9 the other builds use), cross-compiles with the webOS NDK and
+# packages with the webOS CLI (ares). Linux only — this job is the Ubuntu
+# runner; on a PC the same build runs in WSL2 or the SDK's devcontainer.
+#
+# tools/webos/build.sh does the project side: it works on a copy of the
+# repository with the webOS dependency set (the app's own pubspec needs a
+# newer Flutter than the SDK carries) and copies the .ipk out.
+#
+# "release_tag" attaches VesperTV-webos.ipk to that release. Installing it on
+# a TV needs Developer Mode on the TV (ares-install); the LG Content Store is
+# a separate, manual submission.
+name: webOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Attach the .ipk to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
+  push:
+    branches: [main, claude/webos-build, 'arena/**']
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Attach to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build tools (the SDK's own list)
+        run: |
+          apt="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          timeout 600 sudo apt-get $apt update
+          timeout 900 sudo apt-get $apt install -y curl unzip cmake pkg-config file \
+            libgtk-3-0 libgtk-3-dev git ninja-build clang git-lfs
+
+      # The webOS CLI: ares >= 3.2.4. The current @webos-tools/cli wants
+      # Node 20+ (LG's setup page still names 14-16; the package itself is
+      # the newer requirement).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: webOS CLI (ares)
+        run: |
+          npm install -g @webos-tools/cli
+          ares -V
+
+      - name: flutter-webOS SDK
+        run: |
+          git clone https://github.com/lg-flutter-webos/flutter-webos.git "$RUNNER_TEMP/flutter-webos"
+          echo "$RUNNER_TEMP/flutter-webos/bin" >> "$GITHUB_PATH"
+          git -C "$RUNNER_TEMP/flutter-webos" log -1 --format='flutter-webos %H %cd' --date=short
+
+      # The cross-compilation toolchain. The installer writes
+      # /usr/local/starfish-sdk-x86_64; bin/flutter-webos sources the
+      # environment file named here on every call.
+      - name: webOS NDK
+        run: |
+          ndk="webos-ndk-flutter-starfish-x86_64-ca9v1-11.2.0.sh"
+          curl -fsSL -o "$RUNNER_TEMP/$ndk" \
+            "https://github.com/lg-flutter-webos/ndk/releases/download/11.2.0/$ndk"
+          sudo bash "$RUNNER_TEMP/$ndk" -y
+          env_file="/usr/local/starfish-sdk-x86_64/environment-setup-ca9v1-webosmllib32-linux-gnueabi"
+          if [ ! -f "$env_file" ]; then
+            echo "::error::The NDK installer did not write $env_file"
+            ls -la /usr/local | head -30
+            exit 1
+          fi
+          echo "WEBOS_FLUTTER_NDK_ENV=$env_file" >> "$GITHUB_ENV"
+
+      - name: flutter-webos version and engine
+        run: |
+          flutter-webos --version
+          flutter-webos precache
+
+      - name: Build webOS (release)
+        run: bash tools/webos/build.sh --release 2>&1 | tee build-webos.log; exit ${PIPESTATUS[0]}
+        shell: bash
+
+      - name: List the built .ipk
+        if: always()
+        run: ls -l build/webos-dist/ || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VesperTV-webos
+          path: build/webos-dist/*.ipk
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-webos-log
+          path: build-webos.log
+
+  release:
+    name: Attach to the release
+    needs: build
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VesperTV-webos
+          path: dl
+      - name: Upload VesperTV-webos.ipk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Only the build of the release's own commit goes on it.
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
+          fi
+          f="$(find dl -name '*.ipk' -type f | head -1)"
+          if [ -z "$f" ]; then echo "No .ipk in the artifact"; find dl; exit 1; fi
+          # One name for every release, so releases/latest/download/... links keep working.
+          cp "$f" VesperTV-webos.ipk
+          ls -l VesperTV-webos.ipk
+          gh release upload "$TAG" VesperTV-webos.ipk --clobber --repo "$REPO"
+          # Older versioned .ipk files on this release go.
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' \
+            | grep -- '\.ipk$' | grep -vx 'VesperTV-webos.ipk' \
+            | while read -r a; do gh release delete-asset "$TAG" "$a" --yes --repo "$REPO"; done
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
