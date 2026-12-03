@@ -26,7 +26,9 @@ class BrowsePlayback extends CountingPlayback {
   final played = <Channel>[];
   @override
   Future<void> play(Channel channel,
-      {bool recordHistory = true, bool switchSource = false}) async {
+      {bool recordHistory = true,
+      bool switchSource = false,
+      bool fresh = false}) async {
     played.add(channel);
     currentChannel = channel;
   }

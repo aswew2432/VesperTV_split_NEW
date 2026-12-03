@@ -91,7 +91,9 @@ class _Playback extends PlaybackService {
   Completer<void>? opening;
   @override
   Future<void> play(Channel channel,
-      {bool recordHistory = true, bool switchSource = false}) async {
+      {bool recordHistory = true,
+      bool switchSource = false,
+      bool fresh = false}) async {
     plays.add(channel);
     await opening?.future;
     currentChannel = channel;

@@ -26,7 +26,9 @@ class _MiniPlayback extends PlaybackService {
 
   @override
   Future<void> play(Channel channel,
-      {bool recordHistory = true, bool switchSource = false}) async {
+      {bool recordHistory = true,
+      bool switchSource = false,
+      bool fresh = false}) async {
     plays.add((channel.id, recordHistory));
     currentChannel = channel;
     notifyListeners();

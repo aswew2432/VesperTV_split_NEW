@@ -16,7 +16,8 @@ The exit status is always 0. Standard library only.
 import argparse
 import sys
 
-MAX_MESSAGE = 30000
+# GitHub keeps 4096 characters of an annotation; stay inside that.
+MAX_MESSAGE = 3900
 MAX_ANNOTATIONS = 9
 
 

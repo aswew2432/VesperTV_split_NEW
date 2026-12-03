@@ -3,14 +3,16 @@
 
 A failed build's log lives in the run page, but the downloadable log is not
 always reachable from where a build is being watched. This writes the failure
-into the run as well:
+into the run as well, as workflow annotations (a step can carry ten errors;
+GitHub keeps at most 4096 characters of each):
 
-  * workflow annotations (a step can carry ten errors): the first distinct
-    error lines of the log, the lines around the first one, and the end of
-    the log;
-  * the job summary, with the end of the log.
+  * the first and the last distinct error lines of the log;
+  * the `Caused by:` chain, which is where Gradle puts the real reason;
+  * the lines around the last "what went wrong" marker;
+  * the end of the log.
 
-The exit status is always 0: the caller keeps the build's own status.
+The end of the log also goes into the job summary. The exit status is always
+0: the caller keeps the build's own status.
 
     python3 tools/ci/report_failure.py --log build.log --title "Android build"
 
@@ -18,7 +20,6 @@ Standard library only; runs on the Linux, macOS and Windows runners.
 """
 
 import argparse
-import collections
 import os
 import re
 import sys
@@ -26,22 +27,56 @@ import sys
 # Colour codes and cursor moves of Gradle, Ninja, Flutter, xcodebuild.
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)")
 
-# What a failed build says, whatever the tool: Dart, Gradle, Ninja/CMake,
-# pub, Xcode, the webOS CLI.
+# An error line, as the tools print it. Deliberately narrow: a verbose build
+# log is full of harmless lines that merely contain words like "missing" or
+# "could not", and those would push the real errors out of the annotations.
 ERROR_LINE = re.compile(
-    r"error|exception|fail|undefined|unresolved|could not|cannot|can't|"
-    r"no such|not found|not supported|unsupported|missing|invalid|denied|"
-    r"refused|timed out|timeout|what went wrong",
+    r"^ERROR: |"                              # Flutter's kernel compile
+    r"^\s*error • |"                          # the analyzer
+    r"\berror GC[0-9A-F]+:|"                  # MSVC (flutter assemble)
+    r":\d+: error:|"                          # javac, clang, Xcode, CFE
+    r"^e: .*error|"                           # Kotlin
+    r"^FAILED: |"                             # ninja
+    r"^CMake Error|"
+    r"\*\* BUILD FAILED|"
+    r"^Error: |"                              # the flutter tool, pub
+    r"^Exception:|"
+    r"^Caused by:|"
+    r"\* What went wrong:|"
+    r"^FAILURE: |"
+    r"BUILD FAILED|"
+    r"> Task .* FAILED|"
+    r"Execution failed for task|"
+    r"finished with non-zero exit value|"
+    r"Unhandled exception|"
+    r"version solving failed|"
+    r"Failed to update packages|"
+    r"\[ERROR\]|"
+    r"^error: |"
+    r" error: ",
     re.IGNORECASE,
 )
 
-# The runner accepts 64 KB per annotation; stay well inside it.
-MAX_MESSAGE = 30000
-MAX_ERROR_LINES = 8
+# Where a tool announces the failure; the lines around the last one say what
+# went wrong.
+FAILURE_MARKER = re.compile(
+    r"\* What went wrong:|FAILURE: Build failed|BUILD FAILED|^FAILED: |"
+    r"\*\* BUILD FAILED|Unhandled exception|^Target .* failed|"
+    r"^Command .* failed|^Error: |version solving failed|"
+    r"Failed to update packages",
+    re.IGNORECASE,
+)
+
+CAUSED_BY = re.compile(r"Caused by:")
+
+# GitHub keeps 4096 characters of an annotation; stay inside that.
+MAX_MESSAGE = 3900
+LINE_ERRORS_EACH_END = 3
+MAX_CAUSED_BY = 8
 
 
 def read_lines(path):
-    """Yields the log's lines without colour codes or progress redraws."""
+    """The log's lines without colour codes or progress redraws."""
     with open(path, "rb") as handle:
         head = handle.read(2)
         handle.seek(0)
@@ -53,10 +88,12 @@ def read_lines(path):
         else:
             raw_lines = handle
             decode = lambda raw: raw.decode("utf-8", "replace")
+        lines = []
         for raw in raw_lines:
             line = ANSI.sub("", decode(raw)).rstrip("\r\n")
             # A progress bar redraws itself with \r: keep its last state.
-            yield line.split("\r")[-1].rstrip()
+            lines.append(line.split("\r")[-1].rstrip())
+        return lines
 
 
 def clip(text, limit=MAX_MESSAGE):
@@ -71,7 +108,11 @@ def command(kind, message, title):
     """Prints one workflow command; newlines in the message need escaping."""
     message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     title = title.replace("%", "%25").replace("\r", " ").replace("\n", " ")
-    print(f"::{kind} title={title}::{message}")
+    print(f"::{kind} title={title}::{clip(message)}")
+
+
+def numbered(lines):
+    return "\n".join(f"{number}: {line}" for number, line in lines)
 
 
 def main():
@@ -79,68 +120,80 @@ def main():
     parser.add_argument("--log", required=True, help="the build's log file")
     parser.add_argument("--title", required=True, help="name of the build")
     parser.add_argument("--exit-code", default="", help="the build's exit status")
-    parser.add_argument("--context", type=int, default=15,
-                        help="lines kept before the first error line")
-    parser.add_argument("--after", type=int, default=40,
-                        help="lines kept after the first error line")
-    parser.add_argument("--tail", type=int, default=80,
+    parser.add_argument("--before", type=int, default=40,
+                        help="lines kept before the failure marker")
+    parser.add_argument("--after", type=int, default=25,
+                        help="lines kept after the failure marker")
+    parser.add_argument("--tail", type=int, default=25,
                         help="lines kept from the end of the log")
     args = parser.parse_args()
-
-    if not os.path.isfile(args.log):
-        command("error", f"{args.log} was not written, so there is no log to show",
-                f"{args.title} failed")
-        return 0
-
-    before = collections.deque(maxlen=max(args.context, 0))
-    tail = collections.deque(maxlen=max(args.tail, 1))
-    errors = []            # (line number, text), distinct texts, in order
-    seen = set()
-    context = []           # the lines around the first error
-    after_left = 0
-    total = 0
-
-    for number, line in enumerate(read_lines(args.log), 1):
-        total = number
-        tail.append(line)
-        if context and after_left > 0:
-            context.append(line)
-            after_left -= 1
-        elif not context and ERROR_LINE.search(line):
-            context = list(before) + [line]
-            after_left = max(args.after, 0)
-        before.append(line)
-        if len(errors) < MAX_ERROR_LINES and ERROR_LINE.search(line):
-            key = line.strip()
-            if key and key not in seen:
-                seen.add(key)
-                errors.append((number, line))
 
     title = f"{args.title} failed"
     if args.exit_code:
         title += f" (exit {args.exit_code})"
 
-    if total == 0:
+    if not os.path.isfile(args.log):
+        command("error", f"{args.log} was not written, so there is no log to show",
+                title)
+        return 0
+    lines = read_lines(args.log)
+    if not lines:
         command("error", f"{args.log} is empty: the build printed nothing", title)
         return 0
 
-    # 1. The first distinct error lines: the root cause of a compile error is
-    #    at the top of the log, not at its end.
-    for number, line in errors:
-        command("error", clip(f"line {number}: {line.strip()}", 2000), title)
+    # The distinct error lines: the root cause of a compile error is at the
+    # top of the log, the final failure at its bottom.
+    hits = []
+    seen = set()
+    for number, line in enumerate(lines, 1):
+        if ERROR_LINE.search(line):
+            key = line.strip()
+            if key not in seen:
+                seen.add(key)
+                hits.append((number, line.strip()))
+    first = hits[:LINE_ERRORS_EACH_END]
+    last = hits[-LINE_ERRORS_EACH_END:] if len(hits) > LINE_ERRORS_EACH_END else []
+    for number, line in first:
+        command("error", f"line {number}: {line}", title + " - first errors")
+    for number, line in last:
+        command("error", f"line {number}: {line}", title + " - last errors")
 
-    # 2. The lines around the first error line.
-    if context:
-        command("error", clip("\n".join(context)), title + " - first error")
+    # Gradle's reason: the `Caused by:` chain, last ones first.
+    causes = []
+    seen = set()
+    for number, line in enumerate(lines, 1):
+        if CAUSED_BY.search(line):
+            key = line.strip()
+            if key not in seen:
+                seen.add(key)
+                causes.append((number, line.strip()))
+    if causes:
+        command("error", numbered(causes[-MAX_CAUSED_BY:][::-1]),
+                title + " - caused by")
 
-    # 3. The end of the log: what the tool itself says went wrong.
-    tail_text = "\n".join(tail)
-    command("error", clip(tail_text), title + f" - last {len(tail)} lines")
+    # The lines around the last "what went wrong".
+    marker = None
+    for number, line in enumerate(lines):
+        if FAILURE_MARKER.search(line):
+            marker = number
+    if marker is not None:
+        start = max(0, marker - args.before)
+        end = min(len(lines), marker + args.after + 1)
+        command("error", numbered([(n + 1, l) for n, l in
+                                   enumerate(lines[start:end], start)]),
+                title + f" - lines {start + 1}-{end}")
+
+    # The end of the log, unless the window above already reaches it.
+    if marker is None or marker + args.after + 1 < len(lines):
+        tail = lines[-args.tail:]
+        command("error", numbered([(n + 1, l) for n, l in
+                                   enumerate(tail, len(lines) - len(tail))]),
+                title + f" - last {len(tail)} lines")
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(f"## {title}\n\n````\n{clip(tail_text)}\n````\n\n")
+            handle.write(f"## {title}\n\n````\n{clip(chr(10).join(lines[-200:]))}\n````\n\n")
     return 0
 
 
