@@ -4598,7 +4598,4 @@ const Map<String, String> kIt = {
   "Mute original video audio": "Disattiva l'audio originale del video",
   "Unmute original video audio": "Riattiva l'audio originale del video",
   "Paste from clipboard": "Incolla dagli appunti",
-  "Cancel": "Annulla",
-  "Save": "Salva",
-  "Pick a channel": "Scegli un canale",
 };

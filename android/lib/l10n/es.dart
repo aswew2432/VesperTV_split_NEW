@@ -4585,7 +4585,4 @@ const Map<String, String> kEs = {
   "Mute original video audio": "Silenciar el sonido original del vídeo",
   "Unmute original video audio": "Activar el sonido original del vídeo",
   "Paste from clipboard": "Pegar del portapapeles",
-  "Cancel": "Cancelar",
-  "Save": "Guardar",
-  "Pick a channel": "Elige un canal",
 };

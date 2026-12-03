@@ -4609,7 +4609,4 @@ const Map<String, String> kFr = {
   "Mute original video audio": "Couper le son original de la vidéo",
   "Unmute original video audio": "Réactiver le son original de la vidéo",
   "Paste from clipboard": "Coller depuis le presse-papiers",
-  "Cancel": "Annuler",
-  "Save": "Enregistrer",
-  "Pick a channel": "Choisir une chaîne",
 };

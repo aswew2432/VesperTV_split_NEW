@@ -4598,7 +4598,4 @@ const Map<String, String> kPt = {
   "Mute original video audio": "Silenciar o som original do vídeo",
   "Unmute original video audio": "Ativar o som original do vídeo",
   "Paste from clipboard": "Colar da área de transferência",
-  "Cancel": "Cancelar",
-  "Save": "Guardar",
-  "Pick a channel": "Escolha um canal",
 };
