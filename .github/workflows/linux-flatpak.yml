@@ -15,6 +15,12 @@ on:
         default: ''
   push:
     branches: [claude/linux-flatpak]
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Attach to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
 
 jobs:
   bundle:
@@ -136,7 +142,7 @@ jobs:
   release:
     name: Attach to the release
     needs: flatpak
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+    if: ${{ inputs.release_tag != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

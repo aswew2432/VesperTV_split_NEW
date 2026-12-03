@@ -187,7 +187,11 @@ since 2026-11-21 (release.md §0):** the **weekly stable on Sunday** (a new norm
 Windows + Linux, announced in the release channel) and **test builds** (`/cutr test`: GitHub pre-release tagged
 `<next>-dev.<N>`, Android, offered only on Settings > Check for Updates > Update channel: Test builds,
 announced to testers via `DISCORD_TEST_WEBHOOK` when set). Hotfix = the only mid-week stable (§0.4).
-Weekly outline: `pubspec.yaml` `<ver>+N` (versionCode `+N` must always rise) → `flutter analyze` → build APK +
+Since 2026-12-03 the usual way is the all-platform run (release.md §6.0): push the version tag and
+`.github/workflows/release.yml` builds Android, Windows, Linux, Flatpak, Mac, iPhone, Apple TV and LG TV
+(webOS, dev-notes/webos.md) from that commit onto one draft release, then publishes it. Android there needs
+the release key as repository secrets.
+Weekly outline (by hand): `pubspec.yaml` `<ver>+N` (versionCode `+N` must always rise) → `flutter analyze` → build APK +
 verify signature (§5) → build Windows + zip → **commit & push first** → `gh release create <ver> --target <sha>
 --latest … app-release.apk VesperTV-windows-x64.zip` → make sure the tag equals HEAD → move `stable` to it →
 Linux + Mac: `gh workflow run linux-flatpak.yml`, `linux-build.yml` and `macos-build.yml` with `--ref main -f

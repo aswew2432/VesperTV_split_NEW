@@ -76,6 +76,42 @@ then `1.0.75-dev.N` (one above the hotfix, or the updater reads them as older).
 ## 6. Weekly stable release (Sunday)
 Only release when the owner asks ("update the latest", "cut it", "fully release", `/cutr`). If it isn't
 Sunday, ask first: test build, hotfix, or release anyway (§0)?
+
+### 6.0 The all-platform run (since 2026-12-03): one workflow, every platform
+`.github/workflows/release.yml` builds **every** platform from one commit and puts all the files on ONE
+release. It starts when the version tag is pushed (`1.0.76`, or `v1.0.76`; a `-dev.N` tag does not start
+it), or by hand: `gh workflow run release.yml -f tag=<ver>`.
+
+| Platform | Workflow it calls | File on the release |
+|---|---|---|
+| Android | `android-build.yml` | `app-release.apk` — one universal APK, release-signed |
+| Windows | `windows-build.yml` | `VesperTV-windows-x64.zip` |
+| Linux | `linux-build.yml` | `VesperTV-linux-x64.tar.gz` |
+| Linux Flatpak | `linux-flatpak.yml` | `VesperTV-linux-x86_64.flatpak` |
+| macOS | `macos-build.yml` | `VesperTV-macos.dmg` (unsigned) |
+| iPhone | `ios-build.yml` | `VesperTV-ios-unsigned.ipa` |
+| Apple TV | `tvos-build.yml` | `VesperTV-tvos-unsigned.ipa` |
+| LG TV (webOS) | `webos-build.yml` | `VesperTV-webos.ipk` |
+
+How it runs: `prepare` checks that the tag is the commit being built and creates the release as a
+**draft**; the eight platform workflows run side by side and attach their file (each refuses a tag that
+is not its own commit); `publish` publishes the draft once all of them succeeded and lists what is on it.
+
+- **A failed platform leaves the draft unpublished.** Fix it and run the same tag again — every file is
+  replaced (`--clobber`), nothing is duplicated — or publish by hand: `gh release edit <tag> --draft=false`.
+- **webOS does not hold a release back**: if its build fails the rest is published and the run says so
+  (dev-notes/webos.md: that build has never run yet).
+- **Android needs the release key as repository secrets** (`ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Without them the Android
+  job stops — a debug-signed APK cannot update an installed VesperTV (CLAUDE.md §5) — and the draft
+  waits: upload the locally built, verified `app-release.apk` (step 2 below) to the draft and publish
+  it by hand.
+- **iPhone / Apple TV** `.ipa`s are unsigned: the build of record, not something to install. TestFlight
+  stays a manual run (`ios-build.yml` / `tvos-build.yml` with `testflight`).
+- One platform at a time still works: every platform workflow takes `release_tag` by hand
+  (`gh workflow run <workflow> -f release_tag=<ver>`), which is steps 3–4b below for that platform.
+
+Steps 1–9 below are the by-hand way (local signed APK, local Windows zip) and stay valid.
 1. `pubspec.yaml` `version:` = the stable name (`1.0.73+N`, N above every build so far). Settings shows it.
 2. `flutter analyze`, tests, build APK, **verify signature (§5)**, build Windows + zip, **commit + push
    source first** (the tag must land on HEAD).
@@ -85,7 +121,8 @@ Sunday, ask first: test build, hotfix, or release anyway (§0)?
    `gh release upload <tag> … --clobber` (`--notes` replaces the whole body — write self-contained notes).
    The notes cover everything since the previous stable, test builds included (not "see the test builds").
    **Every weekly ships Android + Windows + Linux + Mac (4b; owner, 2026-11-22: "windows Linux Mac should all
-   be part of sunday's updates"):** a new release object starts empty, so the site / README buttons
+   be part of sunday's updates"), and since 2026-12-03 LG TV (webOS), iPhone and Apple TV as well
+   (§6.0):** a new release object starts empty, so the site / README buttons
    (`releases/latest/download/VesperTV-windows-x64.zip`, the Linux files, `VesperTV-macos.dmg`) 404 for an
    Android-only week, and until the CI runs finish (~15 min). Android-only = ask the owner first.
 4. **Gotcha:** `gh release edit --tag` leaves the old git tag behind and may put the new tag on a

@@ -43,6 +43,16 @@ on:
         default: false
   push:
     branches: [claude/tvos-test]
+  workflow_call:
+    inputs:
+      testflight:
+        description: Sign and upload to TestFlight (Apple TV)
+        type: boolean
+        default: false
+      release_tag:
+        description: Attach the unsigned .ipa to this release; empty = artifact only
+        type: string
+        default: ''
 
 env:
   FLUTTER_TVOS_TAG: v3.47.9-tvos.1.11.5
@@ -316,3 +326,34 @@ jobs:
         with:
           name: tvos-test
           path: out/
+
+  # Called by the all-platform release run (release.yml). TestFlight stays a
+  # manual choice there (see ios-build.yml).
+  release:
+    name: Attach to the release
+    needs: build
+    if: ${{ inputs.release_tag != '' && !inputs.testflight }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VesperTV-tvOS-ipa
+          path: dl
+      - name: Upload VesperTV-tvos-unsigned.ipa
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
+          fi
+          f="$(find dl -name '*.ipa' -type f | head -1)"
+          if [ -z "$f" ]; then echo "No .ipa in the artifact"; find dl; exit 1; fi
+          cp "$f" VesperTV-tvos-unsigned.ipa
+          ls -l VesperTV-tvos-unsigned.ipa
+          gh release upload "$TAG" VesperTV-tvos-unsigned.ipa --clobber --repo "$REPO"
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'

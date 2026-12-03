@@ -1,0 +1,194 @@
+# One release, every platform.
+#
+# Pushing a version tag (`1.0.76`, or `v1.0.76`) — or running this by hand with
+# the tag — builds every platform from that exact commit and puts all the
+# files on ONE GitHub release:
+#
+#   Android (app-release.apk) · Windows (.zip) · Linux (.tar.gz + .flatpak) ·
+#   macOS (.dmg) · iPhone (unsigned .ipa) · Apple TV (unsigned .ipa) ·
+#   LG TV / webOS (.ipk)
+#
+# A `<version>-dev.<N>` tag does NOT start this: test builds stay Android-only
+# and manual (dev-notes/release.md §6b).
+#
+# This file builds nothing itself: it calls each platform's own workflow
+# (the same one that runs on pushes), so there is one place per platform to
+# maintain. The tag must be the commit that is built; a platform's files
+# never land on a release made from another commit.
+#
+# The release is created as a DRAFT, so nothing is announced while the
+# builds run. The last job publishes it once every platform is on it. If a
+# platform fails the draft stays a draft: fix it, run this again for the
+# same tag (each file is replaced, nothing is duplicated), then publish by
+# hand with `gh release edit <tag> --draft=false`.
+#
+# webOS is new and does not hold a release back: if its build fails, the
+# rest is published and the job summary says so.
+#
+# iPhone and Apple TV: an .ipa on a release page cannot be installed
+# without signing, so it is there as the build of record; TestFlight stays a
+# manual run (ios-build.yml / tvos-build.yml with "testflight" ticked).
+#
+# Android needs the release signing key as repository secrets
+# (android-build.yml); without them that one job stops with an explanation and
+# the draft stays a draft until the APK is uploaded by hand.
+#
+# The notes are GitHub's generated ones until the owner replaces them
+# (`gh release edit <tag> --notes-file <file>`).
+name: Release (all platforms)
+
+on:
+  push:
+    tags:
+      - 'v*'
+      # The project's own tags are plain versions: 1.0.76 (not 1.0.76-dev.9).
+      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build everything for (the tag must be the commit built)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Check the tag, prepare the release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: The tag must be this commit
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Tag $TAG is $tag_sha but this run builds $GITHUB_SHA"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release as a draft when there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "$TAG already exists; the builds are added to it."
+          else
+            gh release create "$TAG" --repo "$REPO" --draft --verify-tag \
+              --title "VesperTV $TAG" --generate-notes
+          fi
+          gh release view "$TAG" --repo "$REPO" --json isDraft,url --jq '"draft=\(.isDraft) \(.url)"'
+
+  android:
+    name: Android
+    needs: prepare
+    uses: ./.github/workflows/android-build.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  windows:
+    name: Windows
+    needs: prepare
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  linux:
+    name: Linux
+    needs: prepare
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  flatpak:
+    name: Linux Flatpak
+    needs: prepare
+    uses: ./.github/workflows/linux-flatpak.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  macos:
+    name: macOS
+    needs: prepare
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  ios:
+    name: iPhone
+    needs: prepare
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      testflight: false
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  tvos:
+    name: Apple TV
+    needs: prepare
+    uses: ./.github/workflows/tvos-build.yml
+    with:
+      testflight: false
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  webos:
+    name: LG TV (webOS)
+    needs: prepare
+    uses: ./.github/workflows/webos-build.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  # A job that always passes, so a failed webOS build cannot stop the
+  # release from being published (it is reported in the summary instead).
+  webos_result:
+    name: webOS result
+    needs: webos
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.result.outputs.result }}
+    steps:
+      - id: result
+        env:
+          RESULT: ${{ needs.webos.result }}
+        run: echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish the release
+    needs: [prepare, android, windows, linux, flatpak, macos, ios, tvos, webos_result]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft, list what is on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+          WEBOS: ${{ needs.webos_result.outputs.result }}
+        run: |
+          if [ "$WEBOS" != "success" ]; then
+            echo "::warning::The webOS build did not finish ($WEBOS): no .ipk on this release."
+            echo "Run it again with: gh workflow run webos-build.yml -f release_tag=$TAG"
+          fi
+          if [ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "$TAG" --repo "$REPO" --draft=false
+            echo "Published $TAG"
+          else
+            echo "$TAG was already published"
+          fi
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'

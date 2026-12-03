@@ -18,6 +18,16 @@ on:
         default: false
   push:
     branches: [main, claude/appstore-build]
+  workflow_call:
+    inputs:
+      testflight:
+        description: Sign and upload to TestFlight
+        type: boolean
+        default: false
+      release_tag:
+        description: Attach the unsigned .ipa to this release; empty = artifact only
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -166,3 +176,37 @@ jobs:
         with:
           name: build-ios-log
           path: build-ios.log
+
+  # Called by the all-platform release run (release.yml). TestFlight stays a
+  # manual choice there: an upload needs a build number App Store Connect has
+  # not seen, which a release run can't promise.
+  release:
+    name: Attach to the release
+    needs: build
+    if: ${{ inputs.release_tag != '' && !inputs.testflight }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VesperTV-ios
+          path: dl
+      - name: Upload VesperTV-ios-unsigned.ipa
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
+          fi
+          f="$(find dl -name '*.ipa' -type f | head -1)"
+          if [ -z "$f" ]; then echo "No .ipa in the artifact"; find dl; exit 1; fi
+          # One name for every release (it can't be installed without signing;
+          # the updater never looks at .ipa files).
+          cp "$f" VesperTV-ios-unsigned.ipa
+          ls -l VesperTV-ios-unsigned.ipa
+          gh release upload "$TAG" VesperTV-ios-unsigned.ipa --clobber --repo "$REPO"
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'

@@ -1,20 +1,29 @@
 # Android APK build for GitHub.
 #
-# Builds a release APK (split per ABI: arm64-v8a / armeabi-v7a / x86_64) on
-# every push and on manual dispatch, and publishes the APKs as a GitHub
-# Release when the push is a `v*` tag.
+# Every branch push and every manual run builds the release APK split per ABI
+# (arm64-v8a / armeabi-v7a / x86_64) and keeps the three as an artifact.
 #
-# Signing: the repo's android/app/build.gradle.kts signs the release build
-# with android/key.properties when present, and falls back to the debug
-# keystore otherwise — so this CI build is always signed and installable
-# (sideloading / Downloader on Android TV) without any secret. To ship a
-# real release key, add key.properties to the runner via a secret; the
-# fallback keeps the build green in the meantime.
+# Called with "release_tag" (by the all-platform run, .github/workflows/
+# release.yml, on a version tag or by hand) it builds what a release needs
+# instead: ONE universal app-release.apk, signed with the release key. That
+# name is what the Downloader code, the site and the updater point at, and the
+# updater installs a release's first .apk — so a release never carries the
+# per-ABI files. The release key comes from repository secrets (below); with
+# no key this job stops rather than put a debug-signed APK on a release (it
+# could not update an installed VesperTV). dev-notes/release.md §6 has the
+# by-hand way round that.
 name: Android build
 
 on:
   push:
+    branches: ['**']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Attach app-release.apk to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -47,11 +56,54 @@ jobs:
       - name: Accept Android licenses
         run: yes | flutter doctor --android-licenses || true
 
-      - name: Build APK (release, split per ABI)
-        shell: bash
+      # android/app/build.gradle.kts signs the release build with
+      # android/key.properties when it exists and with the debug keystore
+      # otherwise. A debug-signed APK cannot install over a real install
+      # (CLAUDE.md §5), so a release build needs the real key here.
+      #
+      # Secrets (Settings > Secrets and variables > Actions):
+      #   ANDROID_KEYSTORE_BASE64    the .jks file, base64 (base64 -w0 file.jks)
+      #   ANDROID_KEYSTORE_PASSWORD  the store password
+      #   ANDROID_KEY_ALIAS          noxplayer
+      #   ANDROID_KEY_PASSWORD       the key password
+      - name: Release signing key
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          missing=""
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::A release APK must be signed with the release key; these secrets are not set:$missing"
+            echo "Add them under Settings > Secrets and variables > Actions, or build app-release.apk by hand, upload it to the draft release and publish that yourself (dev-notes/release.md §6)."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/keystore/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+
+      - name: Build APK (release)
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release_tag != '' }}
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            build="flutter build apk --release -v"
+          else
+            build="flutter build apk --release --split-per-abi -v"
+          fi
           set +e
-          flutter build apk --release --split-per-abi -v > build-android.log 2>&1
+          $build > build-android.log 2>&1
           code=$?
           if [ $code -ne 0 ]; then
             echo "::group::Errors"
@@ -70,6 +122,25 @@ jobs:
         if: always()
         run: ls -l build/app/outputs/flutter-apk/ || true
 
+      # The fingerprint of the release key (CLAUDE.md §5). A wrong or missing
+      # key.properties signs with the debug key without saying so.
+      - name: Verify the release signature
+        if: ${{ inputs.release_tag != '' }}
+        run: |
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$apk" || { echo "::error::$apk was not built"; exit 1; }
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -x "$apksigner" || { echo "::error::apksigner not found under $sdk/build-tools"; exit 1; }
+          got="$("$apksigner" verify --print-certs "$apk" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          want="C92A346AC5B6191A373B3572FA0FBD72ABDD5F64DB497BD321617B8CC4562431"
+          echo "APK certificate SHA-256: $got"
+          if [ "$got" != "$want" ]; then
+            echo "::error::app-release.apk is not signed with the release key (expected $want)"
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,18 +155,23 @@ jobs:
           path: build-android.log
           if-no-files-found: ignore
 
-      # On a `v*` tag, turn the freshly built APKs into a GitHub Release so
-      # there's a stable, direct download link.
-      - name: Publish release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Called by the all-platform release run: the APK goes on the release it
+      # prepared (release.yml).
+      - name: Attach to the release
+        if: ${{ inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
         run: |
-          version="${GITHUB_REF_NAME}"
-          gh release create "$version" \
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
-            build/app/outputs/flutter-apk/app-x86_64-release.apk \
-            --title "VesperTV $version (Android)" \
-            --notes "Android build with the dual-source / Timeshift player. Sideload the arm64-v8a APK on phones and Android TV boxes." \
-            || echo "Release $version already exists; leaving it as-is."
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
+          fi
+          gh release upload "$TAG" build/app/outputs/flutter-apk/app-release.apk \
+            --clobber --repo "$REPO"
+          # One .apk on a release, ever: the updater installs the first one.
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' \
+            | grep -- '\.apk$' | grep -vx 'app-release.apk' \
+            | while read -r a; do gh release delete-asset "$TAG" "$a" --yes --repo "$REPO"; done
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
