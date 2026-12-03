@@ -9,7 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../models/channel.dart';
 import '../models/stream_drm.dart';
-import '../utils/desktop_platform.dart' show isAppleTv;
+import '../utils/desktop_platform.dart' show isAppleTv, isLinuxDesktop;
 import 'apple_tv_render_size.dart';
 import 'apple_tv_video_plane.dart';
 import 'desktop_audio.dart';

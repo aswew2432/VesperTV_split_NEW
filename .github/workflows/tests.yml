@@ -32,28 +32,33 @@ jobs:
           flutter-version: 3.47.9
           cache: true
       - run: flutter pub get
-      # The whole analyzer output goes into the run's summary (and the first
-      # ten errors become annotations), so a failure can be read without
-      # downloading the log.
+      # The analyzer's errors go into the run's summary and its annotations,
+      # so a failure can be read without downloading the log. A step carries
+      # ten annotations: the first eight errors here, the rest in the next
+      # step.
       - name: Analyze
         run: |
           set +e
           flutter analyze --no-fatal-infos > analyze.log 2>&1
           code=$?
           cat analyze.log
+          grep -E '^ *error ' analyze.log > analyze-errors.log || true
           {
-            echo "## flutter analyze (exit $code)"
+            echo "## flutter analyze (exit $code): $(wc -l < analyze-errors.log) error(s)"
             echo '```'
-            head -c 500000 analyze.log
-            echo
-            echo '...'
-            tail -c 300000 analyze.log
+            head -c 200000 analyze-errors.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -E '^ *error ' analyze.log | head -10 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
+          sed -n '1,8p' analyze-errors.log \
+            | python3 tools/ci/annotate.py --each "flutter analyze"
           exit $code
+      - name: More analyzer errors
+        if: failure()
+        run: |
+          sed -n '9,400p' analyze-errors.log \
+            | python3 tools/ci/annotate.py --lines 40 "flutter analyze: errors 9 and later"
+          tail -30 analyze.log \
+            | python3 tools/ci/annotate.py --level warning "flutter analyze: end of the output"
       - run: flutter test
 
   native:

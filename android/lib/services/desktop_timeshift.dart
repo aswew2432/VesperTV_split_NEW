@@ -10,7 +10,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/channel.dart';
-import '../utils/desktop_platform.dart' show isAppleTv;
+import '../utils/desktop_platform.dart' show isAppleTv, isLinuxDesktop;
 import 'desktop_recorder.dart' show DesktopRecorder;
 import 'live_timeshift.dart';
 

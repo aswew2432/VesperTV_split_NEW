@@ -15,7 +15,8 @@ import 'device_memory_service.dart' show DeviceTypeService;
 import 'device_transfer.dart' show TransferException;
 import 'perf_diagnostics.dart';
 import '../utils/constants.dart';
-import '../utils/desktop_platform.dart' show isAppleTv;
+import '../utils/desktop_platform.dart'
+    show isAppleTv, isLinuxDesktop, isWebOS;
 import 'storage_service.dart';
 import 'sync_merge.dart' show keepSyncListWhenMissing, syncViewerIds;
 import 'tuliprox.dart' show Tuliprox;

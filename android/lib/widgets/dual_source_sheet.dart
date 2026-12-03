@@ -283,7 +283,7 @@ Future<ExternalStream?> pickExternalStream(BuildContext context,
     final value = await askStreamLink(context, hint: hint, initial: initial ?? '');
     if (value == null || value.isEmpty || !context.mounted) return null;
     return _looksLikePlaylist(value)
-        ? _pickFromPlaylist(context, value)
+        ? await _pickFromPlaylist(context, value)
         : (url: value, name: _hostOf(value), headers: const {});
   }
   PlaylistProfile? profile;

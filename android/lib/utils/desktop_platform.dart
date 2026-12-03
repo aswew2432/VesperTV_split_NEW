@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 
+import 'webos_flag.dart' show isWebOS;
+
 export 'webos_flag.dart' show isWebOS;
 
 /// True on a computer (Windows, macOS or Linux): the media_kit player stack
