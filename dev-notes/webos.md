@@ -47,8 +47,8 @@ What the script changes in its copy:
 | `pubspec.yaml` via `tools/webos/make_pubspec.py` | the SDK pins Flutter 3.38.10 / Dart 3.10.9; the app's own set needs 3.47.9 |
 | `video_player_hdr` → `third_party/video_player_hdr_webos` | upstream 1.2.0 asks for Dart ^3.12 / Flutter ≥3.44 and has no webOS platform; same `lib/`, webOS pubspec |
 | `video_player_android` override → `third_party/video_player_android_webos` | a Dart-only stand-in with the two symbols the shared code imports (the real one needs Flutter ≥3.44) |
-| `package_info_plus` → 6.0.0 | LG's `package_info_plus_webos` needs platform interface ^2.0.1, which only 6.x uses; the app only calls `PackageInfo.fromPlatform()` |
-| adds `video_player_webos` (vendored), `sqflite_webos`, `path_provider_webos`, `shared_preferences_webos`, `package_info_plus_webos`, `url_launcher_webos` | the webOS halves of packages the app already uses (LG's plugin set, one pinned commit) |
+| `package_info_plus` stays on the app's `^10.2.1` | with the vendored `package_info_plus_webos` (interface `>=3.0.0 <5.0.0`). LG's copy needs interface ^2.0.1, which only `package_info_plus` 6.x uses, and 6.x depends on `web <=0.6.0` — unresolvable next to `media_kit_video` 2.x (`web ^1.1.0`). 10.2.1 needs Dart ≥3.10.0 / Flutter ≥3.38.1, which the SDK's 3.38.10 / 3.10.9 meet |
+| adds `video_player_webos` (vendored), `sqflite_webos`, `path_provider_webos`, `shared_preferences_webos`, `package_info_plus_webos` (vendored), `url_launcher_webos` | the webOS halves of packages the app already uses (LG's plugin set, one pinned commit) |
 | drops `media_kit_libs_*` and the `*_tvos` plugins | implementations for other platforms; the app never imports them |
 | `lib/utils/webos_flag.dart`: `isWebOS = true` | the TV build flag (`final`, not `const`: a const false would make every `if (isWebOS)` a dead-code warning in the other builds' `flutter analyze`) |
 | `webos/meta/appinfo.json` version, `webos/meta/icon.png` | from `pubspec.yaml` / `assets/icon/icon_flat.png` |

@@ -48,10 +48,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           flutter build windows --release 2>&1 | Tee-Object -FilePath build-windows.log
-          if ($LASTEXITCODE -ne 0) {
+          # Read the status before anything else runs: $LASTEXITCODE is that of
+          # the last native command, and the report script would reset it to 0.
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
             # The errors go into the run's annotations as well as the log.
-            python tools/ci/report_failure.py --log build-windows.log --title "Windows build" --exit-code $LASTEXITCODE
-            exit $LASTEXITCODE
+            python tools/ci/report_failure.py --log build-windows.log --title "Windows build" --exit-code $code
+            exit $code
           }
 
       - name: List the built files

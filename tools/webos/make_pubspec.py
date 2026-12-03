@@ -50,14 +50,13 @@ REPLACE_DEPENDENCY = {
     ],
 }
 
-# Versions pinned for this build only, because LG's webOS implementation of
-# the package needs an older platform interface than the app's version uses
-# (package_info_plus_webos asks for package_info_plus_platform_interface
-# ^2.0.1, which only package_info_plus 6.x depends on; 7+ moved to ^3, 10.x
-# to ^4). The app only calls PackageInfo.fromPlatform(), same since 2.x.
-PIN = {
-    "package_info_plus": "6.0.0",
-}
+# Versions pinned for this build only. None at the moment: package_info_plus
+# stays on the app's ^10.2.1, because the build uses the vendored
+# package_info_plus_webos (third_party/package_info_plus_webos/VESPERTV.md),
+# which works with the platform interface 10.x is on. LG's own copy asks for
+# interface ^2.0.1, which forced package_info_plus 6.0.0 and its `web <=0.6.0`
+# — unresolvable next to media_kit_video 2.x.
+PIN = {}
 
 # In dependency_overrides: the path of a vendored package this build swaps.
 REPLACE_OVERRIDE_PATH = {
@@ -88,10 +87,7 @@ ADDED = """\
       path: packages/shared_preferences
       ref: {ref}
   package_info_plus_webos:
-    git:
-      url: {url}
-      path: packages/package_info_plus
-      ref: {ref}
+    path: third_party/package_info_plus_webos
   url_launcher_webos:
     git:
       url: {url}
@@ -197,14 +193,14 @@ def main():
 
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
-    print(
-        "make_pubspec: dropped {}, swapped {} + {}, pinned {}".format(
-            len(dropped),
-            ", ".join(sorted(replaced)),
-            ", ".join(sorted(override_swapped)),
-            ", ".join(f"{k} {v}" for k, v in sorted(PIN.items())),
-        )
+    report = "make_pubspec: dropped {}, swapped {} + {}".format(
+        len(dropped),
+        ", ".join(sorted(replaced)),
+        ", ".join(sorted(override_swapped)),
     )
+    if PIN:
+        report += ", pinned " + ", ".join(f"{k} {v}" for k, v in sorted(PIN.items()))
+    print(report)
 
 
 if __name__ == "__main__":
