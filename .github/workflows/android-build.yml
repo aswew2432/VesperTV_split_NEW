@@ -154,10 +154,27 @@ jobs:
           sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
           test -x "$apksigner" || { echo "::error::apksigner not found under $sdk/build-tools"; exit 1; }
-          got="$("$apksigner" verify --print-certs "$apk" \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          # apksigner writes the certificates to stdout and its verdict to
+          # stderr. Keep both and the exit code: a pipe hid a failing
+          # apksigner once (the digest came out empty and the step went on).
+          out="$("$apksigner" verify --print-certs "$apk" 2>&1)" || rc=$?
+          rc="${rc:-0}"
+          {
+            echo "### apksigner verify --print-certs $apk (exit $rc)"
+            echo '```'
+            printf '%s\n' "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$out"
+          got="$(printf '%s\n' "$out" \
+            | grep -i 'SHA-256 digest' | head -1 \
+            | sed 's/.*digest: *//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           want="C92A346AC5B6191A373B3572FA0FBD72ABDD5F64DB497BD321617B8CC4562431"
-          echo "APK certificate SHA-256: $got"
+          echo "APK certificate SHA-256: ${got:-<none>}"
+          if [ "$rc" != "0" ] || [ -z "$got" ]; then
+            echo "::error::apksigner did not verify $apk (exit $rc): $(printf '%s\n' "$out" | tail -4 | cut -c1-300 | tr '\n' ' ')"
+            exit 1
+          fi
           if [ "$SIGNED" != "true" ]; then
             echo "::warning::app-release.apk is signed with $got, not the release key ($want); it goes on the release as VesperTV-android-debug-signed.apk"
           elif [ "$got" != "$want" ]; then
