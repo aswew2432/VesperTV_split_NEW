@@ -115,3 +115,29 @@ Flutter app and a domain check on vespertv.app) is a later step.
 - **4K choppy with Software video on**: the CPU path (copy per frame, max 1920x1080): expected; the GPU path is
   the answer.
 - **Opens full screen**: by design on computers; Windowed (tabs column / More) is remembered.
+
+## Graphics-card drawing on Linux (owner, 2026-12-04)
+
+- **Symptom:** the Linux build (1.0.76) felt laggy on a PC with a graphics card, whatever the
+  settings. Turning Software video off changed nothing.
+- **Cause:** media_kit_video 2.0.1 takes Flutter's EGL display and context from whatever is current on
+  the platform thread (`eglGetCurrentDisplay()` in `linux/video_output.cc`). Since Flutter 3.38 the
+  engine keeps its contexts on the raster thread, so the plugin found none, printed
+  `EGL display or context is invalid.` and fell back to software drawing for every video: CPU
+  rendering in the GTK main thread at 1920x1080. media-kit issue #1404, still open, and no release
+  after 2.0.1 (2025-12-02). `enableHardwareAcceleration: true` has no effect there, so the old Linux
+  default (Software video on) was not what made it slow.
+- **Fix:** `third_party/media_kit_video` = 2.0.1 + media-kit pull request #1466 (head `5c53369`,
+  "Linux: hardware rendering on Flutter 3.38 and later, X11 included") + commit `f702a64` (#1440:
+  mpv no longer blocks the raster thread on its present-sync wait, which made videos under 60 fps
+  stutter). Every other platform is upstream's code; `VESPERTV.md` there has the details.
+- **Default:** Software video is off everywhere now (`getDesktopSoftwareVideo` -> false). The toggle
+  (Settings > Device fixes > Software video) forces the CPU path; media_kit_video also falls back to
+  it by itself and says why.
+- **Which path ran:** the plugin prints one line per video output on stdout:
+  `media_kit: VideoOutput: H/W rendering with isolated EGL context (X11|Wayland, <renderer>).` or
+  `media_kit: VideoOutput: S/W rendering (<reason>).` Data pool (I in the player) shows the decoder
+  (`hwdec-current`) and the dropped frames.
+- **Checked by the patch's author** under Xvfb, WSLg and in CI containers, not on a real graphics
+  card; a third party reported it working on X11 with an RTX 4080 SUPER. The owner's PC is the test
+  on real hardware.

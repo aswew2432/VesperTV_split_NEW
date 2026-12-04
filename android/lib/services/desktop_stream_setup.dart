@@ -509,21 +509,22 @@ Future<void> openDesktopStream(Player player, Channel channel,
       live: live, gradual: VodBuffering.liveBufferMs < 0, name: channel.name);
 }
 
-/// Settings > Playback > Software video (Windows; StorageService
+/// Settings > Device fixes > Software video (StorageService
 /// getDesktopSoftwareVideo, set at startup and on change). For PCs where the
 /// GPU video path stays black while the stream plays (decoder reports the
 /// picture, screen shows nothing): some HDR / two-GPU / driver setups.
 /// Applies to players created after the change.
 ///
-/// On by default on Linux: there the app window draws with OpenGL ES while
-/// media_kit_video's GPU path sets mpv up for desktop OpenGL, so mpv's
-/// shaders don't compile ("GLSL 4.40 is not supported. Supported versions
-/// are: 1.00 ES ...") and every channel shows blue / wrong colours (Steam
-/// Machine, SteamOS, AMD, LOG-CUBM2E, 2026-11-08). The software path
-/// renders on the CPU (at most 1920x1080, media_kit_video's limit).
-/// media_kit_video 2.0.1 (GitHub #30) gives mpv its own OpenGL ES context,
-/// which should end the blue picture; the default stays on until that is
-/// confirmed on real Linux hardware.
+/// Off by default everywhere, Linux included. Linux used to default to on:
+/// media_kit_video 1.3.1 set mpv up for desktop OpenGL while the app window
+/// draws with OpenGL ES, so mpv's shaders did not compile ("GLSL 4.40 is not
+/// supported. Supported versions are: 1.00 ES ...") and every channel showed
+/// blue / wrong colours (Steam Machine, SteamOS, AMD, LOG-CUBM2E,
+/// 2026-11-08). media_kit_video 2.0.1 gives mpv its own OpenGL ES context,
+/// and the vendored copy makes that path start on Flutter 3.38 and later
+/// (third_party/media_kit_video/VESPERTV.md). Left on, the software path
+/// draws every frame on the CPU at 1920x1080: the lag on a PC with a
+/// graphics card (owner, 2026-12-04).
 bool desktopSoftwareVideo = false;
 
 /// mpv's `hwdec` with Software video on, null = media_kit's default

@@ -14,7 +14,6 @@ import 'sync_profile_match.dart' show syncProfileNameKey;
 import '../utils/adult_groups.dart';
 import '../utils/app_store.dart';
 import '../utils/constants.dart';
-import '../utils/desktop_platform.dart';
 import 'auto_start.dart';
 
 /// Wraps [SharedPreferences] for small settings values, and the OS temp
@@ -532,11 +531,12 @@ class StorageService {
   Future<void> setDesktopVolume(double value) =>
       _prefs.setDouble(AppConstants.keyDesktopVolume, value);
 
-  /// A computer: draw video without the GPU path (Settings > Playback >
-  /// Software video). Device-only. On by default on Linux, where the GPU
-  /// path shows wrong colours (see `desktopSoftwareVideo`).
+  /// A computer: draw video without the GPU path (Settings > Device fixes >
+  /// Software video). Device-only. Off on every platform: the GPU path draws
+  /// each frame on the graphics card, the software one on the CPU at
+  /// 1920x1080 (see `desktopSoftwareVideo`).
   bool getDesktopSoftwareVideo() =>
-      _prefs.getBool('vesper_desktop_software_video') ?? isLinuxDesktop;
+      _prefs.getBool('vesper_desktop_software_video') ?? false;
   Future<void> setDesktopSoftwareVideo(bool value) =>
       _prefs.setBool('vesper_desktop_software_video', value);
 
