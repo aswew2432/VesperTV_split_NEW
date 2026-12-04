@@ -10,6 +10,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Only these test files, space separated (e.g. test/dual_source_test.dart); empty = all'
+        required: false
+        default: ''
 
 # Read-only: it also runs automatic fix branches (issue-helper.yml), whose
 # code nobody has reviewed yet.
@@ -64,9 +69,13 @@ jobs:
       # is what tools/ci/report_tests.py reads; it prints the failures in
       # plain text as well).
       - name: Run flutter test
+        env:
+          # Empty for a push / pull request: the whole suite.
+          TEST_FILES: ${{ inputs.test }}
         run: |
           set +e
-          flutter test --reporter json > test.jsonl 2> test.stderr
+          # shellcheck disable=SC2086
+          flutter test --reporter json $TEST_FILES > test.jsonl 2> test.stderr
           code=$?
           python3 tools/ci/report_tests.py test.jsonl --stderr test.stderr --exit-code "$code"
           exit $code

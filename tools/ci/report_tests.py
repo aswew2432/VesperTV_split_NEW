@@ -9,8 +9,9 @@ always reachable from where a run is being watched. This writes the failures
 into the run as well, as workflow annotations (a step can carry ten errors;
 GitHub keeps at most 4096 characters of each) and into the job summary:
 
-  * one annotation per failed test (the first six): what it expected and
-    what it got, then the first lines of its stack trace;
+  * one annotation per failed test (the first six): where it is and the
+    framework's exception dump (what it expected, what it got, the start of
+    its stack trace);
   * one annotation with the names of every failed test;
   * when nothing could be parsed but the run failed: the end of stderr.
 
@@ -21,6 +22,7 @@ Standard library only.
 import argparse
 import json
 import os
+import re
 import sys
 
 # GitHub keeps 4096 characters of an annotation; stay inside that.
@@ -28,6 +30,13 @@ MAX_MESSAGE = 3900
 MAX_ANNOTATIONS = 9
 MAX_DETAILED = 6
 STACK_LINES = 18
+DUMP_LINES = 40
+# Where the framework starts its exception dump in a test's printed output.
+DUMP_MARKER = re.compile(
+    r"EXCEPTION CAUGHT BY|was thrown running a test|TestFailure|"
+    r"^Expected: |overflowed by",
+    re.IGNORECASE,
+)
 MAX_NAMES = 80
 SUMMARY_LIMIT = 180000
 
@@ -55,10 +64,15 @@ def short(text, limit=110):
 def parse(path):
     """The tests of a JSON reporter stream, in the order they started.
 
-    Each test is a dict with its name, its file and the errors it reported;
-    `result` is filled in when the test is done. Lines that are not JSON
-    events (the tool prints a few) are skipped.
+    Each test is a dict with its name, its file, the errors it reported and
+    what it printed; `result` is filled in when the test is done. Lines that
+    are not JSON events (the tool prints a few) are skipped.
+
+    A failed widget test's details are not in its error event (that one only
+    says "Test failed. See exception logs above."): the framework prints its
+    exception dump, which arrives as the test's `print` events.
     """
+    suites = {}
     tests = {}
     order = []
     with open(path, "rb") as handle:
@@ -70,22 +84,32 @@ def parse(path):
             if not isinstance(event, dict):
                 continue
             kind = event.get("type")
-            if kind == "testStart":
+            if kind == "suite":
+                suite = event.get("suite")
+                if isinstance(suite, dict):
+                    suites[suite.get("id")] = suite.get("path") or ""
+            elif kind == "testStart":
                 test = event.get("test")
                 if not isinstance(test, dict):
                     continue
                 tid = test.get("id")
                 if tid is None:
                     continue
+                suite_id = test.get("suiteID")
                 tests[tid] = {
                     "name": test.get("name") or "",
-                    "path": test.get("path") or "",
+                    "path": suites.get(suite_id) or test.get("path") or "",
                     "line": test.get("line"),
                     "errors": [],
+                    "prints": [],
                     "result": None,
                     "skipped": False,
                 }
                 order.append(tid)
+            elif kind == "print":
+                entry = tests.get(event.get("testID"))
+                if entry is not None:
+                    entry["prints"].append(event.get("message") or "")
             elif kind == "error":
                 entry = tests.get(event.get("testID"))
                 if entry is not None:
@@ -106,13 +130,37 @@ def label(test):
     if name.startswith("loading "):
         # A file that did not compile: "loading test/foo_test.dart".
         return "loading " + os.path.basename(name[len("loading "):])
-    return name or test["path"] or "(unnamed test)"
+    return name or relative(test["path"]) or "(unnamed test)"
+
+
+def dump(test):
+    """The framework's exception dump from what a test printed."""
+    lines = []
+    for message in test["prints"]:
+        lines.extend(message.splitlines())
+    start = None
+    for number, line in enumerate(lines):
+        if DUMP_MARKER.search(line):
+            start = number
+            break
+    if start is None:
+        start = max(0, len(lines) - DUMP_LINES)
+    kept = lines[start:start + DUMP_LINES]
+    if start + DUMP_LINES < len(lines):
+        kept.append(f"... {len(lines) - start - DUMP_LINES} more printed lines")
+    return "\n".join(kept)
 
 
 def detail(test):
-    """A failed test's errors: each with the start of its stack trace."""
+    """A failed test: where it is, its exception dump, then its errors."""
     parts = []
+    printed = dump(test)
+    if printed:
+        parts.append(printed)
     for error, stack in test["errors"]:
+        if error.startswith("Test failed. See exception logs above."):
+            # The tool's closing summary; the dump above is the detail.
+            continue
         lines = [error.rstrip()] if error.strip() else []
         trace = [line for line in stack.splitlines() if line.strip()]
         if trace:
@@ -123,12 +171,21 @@ def detail(test):
         parts.append("\n".join(lines))
     if not parts:
         parts.append("(the test failed without an error message)")
-    where = test["path"]
+    where = relative(test["path"])
     if where and test.get("line"):
         where = f"{where}:{test['line']}"
     if where:
         parts.insert(0, where)
     return "\n".join(parts)
+
+
+def relative(path):
+    """A suite's path from the repository root (the runner's directory)."""
+    path = path.replace("\\", "/")
+    marker = "/test/"
+    if marker in path:
+        return "test/" + path.rsplit(marker, 1)[1]
+    return path
 
 
 def tail(path, lines=30):
