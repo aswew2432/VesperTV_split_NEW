@@ -12,6 +12,13 @@
 # no key this job stops rather than put a debug-signed APK on a release (it
 # could not update an installed VesperTV). dev-notes/release.md §6 has the
 # by-hand way round that.
+#
+# "allow_debug_signed" is the owner's other way round a missing key: the job
+# then builds the same universal APK with the debug key and puts it on the
+# release as VesperTV-android-debug-signed.apk. That installs on a fresh
+# device but cannot update an installed VesperTV signed with another key, so
+# the file name says so. A release that already carries app-release.apk is
+# never replaced by one of these. The all-platform run never sets it.
 name: Android build
 
 on:
@@ -23,12 +30,20 @@ on:
         description: Attach app-release.apk to this release (its tag must be the commit built); empty = artifact only
         type: string
         default: ''
+      allow_debug_signed:
+        description: With no release key, attach a debug-signed APK (VesperTV-android-debug-signed.apk) instead of stopping
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       release_tag:
         description: Attach app-release.apk to this release (its tag must be the commit built); empty = artifact only
         type: string
         default: ''
+      allow_debug_signed:
+        description: With no release key, attach a debug-signed APK (VesperTV-android-debug-signed.apk) instead of stopping
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -72,30 +87,40 @@ jobs:
       #   ANDROID_KEY_ALIAS          noxplayer
       #   ANDROID_KEY_PASSWORD       the key password
       - name: Release signing key
+        id: sign
         if: ${{ inputs.release_tag != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ALLOW_DEBUG: ${{ inputs.allow_debug_signed }}
         run: |
           missing=""
           for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::A release APK must be signed with the release key; these secrets are not set:$missing"
-            echo "Add them under Settings > Secrets and variables > Actions, or build app-release.apk by hand, upload it to the draft release and publish that yourself (dev-notes/release.md §6)."
-            exit 1
+            if [ "$ALLOW_DEBUG" != "true" ]; then
+              echo "::error::A release APK must be signed with the release key; these secrets are not set:$missing"
+              echo "Add them under Settings > Secrets and variables > Actions, or build app-release.apk by hand, upload it to the draft release and publish that yourself (dev-notes/release.md §6)."
+              exit 1
+            fi
+            echo "::warning::No release key ($missing): building a DEBUG-SIGNED APK because allow_debug_signed was set. It installs on a fresh device but cannot update an installed VesperTV signed with another key."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "asset=VesperTV-android-debug-signed.apk" >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p "$RUNNER_TEMP/keystore"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/release.jks"
+            {
+              echo "storeFile=$RUNNER_TEMP/keystore/release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > android/key.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "asset=app-release.apk" >> "$GITHUB_OUTPUT"
           fi
-          mkdir -p "$RUNNER_TEMP/keystore"
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/release.jks"
-          {
-            echo "storeFile=$RUNNER_TEMP/keystore/release.jks"
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } > android/key.properties
 
       - name: Build APK (release)
         shell: bash
@@ -121,6 +146,8 @@ jobs:
       # key.properties signs with the debug key without saying so.
       - name: Verify the release signature
         if: ${{ inputs.release_tag != '' }}
+        env:
+          SIGNED: ${{ steps.sign.outputs.signed }}
         run: |
           apk="build/app/outputs/flutter-apk/app-release.apk"
           test -f "$apk" || { echo "::error::$apk was not built"; exit 1; }
@@ -131,7 +158,9 @@ jobs:
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           want="C92A346AC5B6191A373B3572FA0FBD72ABDD5F64DB497BD321617B8CC4562431"
           echo "APK certificate SHA-256: $got"
-          if [ "$got" != "$want" ]; then
+          if [ "$SIGNED" != "true" ]; then
+            echo "::warning::app-release.apk is signed with $got, not the release key ($want); it goes on the release as VesperTV-android-debug-signed.apk"
+          elif [ "$got" != "$want" ]; then
             echo "::error::app-release.apk is not signed with the release key (expected $want)"
             exit 1
           fi
@@ -158,15 +187,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
           REPO: ${{ github.repository }}
+          ASSET: ${{ steps.sign.outputs.asset }}
         run: |
           tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
           if [ "$tag_sha" != "$GITHUB_SHA" ]; then
             echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
           fi
-          gh release upload "$TAG" build/app/outputs/flutter-apk/app-release.apk \
-            --clobber --repo "$REPO"
+          # A debug-signed build never replaces a release-key one.
+          if [ "$ASSET" != "app-release.apk" ] \
+            && gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' | grep -qx 'app-release.apk'; then
+            echo "::error::$TAG already carries app-release.apk (release key); not replacing it with a debug-signed build"
+            exit 1
+          fi
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/$ASSET"
+          gh release upload "$TAG" "$RUNNER_TEMP/$ASSET" --clobber --repo "$REPO"
           # One .apk on a release, ever: the updater installs the first one.
           gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' \
-            | grep -- '\.apk$' | grep -vx 'app-release.apk' \
+            | grep -- '\.apk$' | grep -vx "$ASSET" \
             | while read -r a; do gh release delete-asset "$TAG" "$a" --yes --repo "$REPO"; done
           gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
