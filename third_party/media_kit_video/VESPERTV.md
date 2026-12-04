@@ -23,10 +23,14 @@ except `linux/`, which carries two upstream fixes that no release contains yet:
   file.
 
 The upstream pull request is open. Its author tested it under Xvfb, WSLg and
-in CI containers, not on a real graphics card; VesperTV's Linux build is the
-test on real hardware. If the graphics-card path misbehaves on a machine,
-Settings > Device fixes > Software video forces the CPU path. The plugin's
-own log line says which path was taken and why:
+in CI containers; almaz-uno measured it on real graphics cards (the table in
+the pull request): X11 on an RTX 4080 SUPER, an Intel ADL GT2 and a Steam
+Deck's AMD, Wayland on the Steam Deck. A 25 fps 1080p file went from 8.1
+frames a second with plain 2.0.1 to 25.3 with the patch on the NVIDIA
+machine. VesperTV's own Linux build has not run on a graphics card yet. If
+the graphics-card path misbehaves on a machine, Settings > Device fixes >
+Software video forces the CPU path. The plugin's own log line says which path
+was taken and why:
 
     media_kit: VideoOutput: H/W rendering with isolated EGL context (X11, …).
     media_kit: VideoOutput: S/W rendering (no EGL display).

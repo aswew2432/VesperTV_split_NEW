@@ -138,6 +138,9 @@ Flutter app and a domain check on vespertv.app) is a later step.
   `media_kit: VideoOutput: H/W rendering with isolated EGL context (X11|Wayland, <renderer>).` or
   `media_kit: VideoOutput: S/W rendering (<reason>).` Data pool (I in the player) shows the decoder
   (`hwdec-current`) and the dropped frames.
-- **Checked by the patch's author** under Xvfb, WSLg and in CI containers, not on a real graphics
-  card; a third party reported it working on X11 with an RTX 4080 SUPER. The owner's PC is the test
-  on real hardware.
+- **Tested:** the patch's author ran it under Xvfb, WSLg and in CI containers, and almaz-uno
+  measured it on real graphics cards (table in the pull request): X11 on an RTX 4080 SUPER, an
+  Intel ADL GT2 and a Steam Deck's AMD, Wayland on the Steam Deck. A 25 fps 1080p file went from
+  8.1 frames a second with plain 2.0.1 to 25.3 with the patch on the NVIDIA machine, and the app's
+  main thread from 99.9 % to 47 % on the Intel one. VesperTV's own Linux build has not run on a
+  graphics card yet: the owner's PC is the first.
