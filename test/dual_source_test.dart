@@ -149,10 +149,19 @@ void main() {
     expect(DualSource.instance.originalMuted, isTrue);
     expect(find.text('Turn everything off'), findsOneWidget);
 
+    // Back to the picture's own sound: nothing is on any more, so the row
+    // that turns everything off goes away with it.
     await tapText("The picture's own sound");
     expect(DualSource.instance.originalMuted, isFalse);
+    expect(DualSource.instance.active, isFalse);
+    expect(find.text('Turn everything off'), findsNothing);
 
+    // On again, then everything off from that row.
+    await tapText('No sound');
+    expect(find.text('Turn everything off'), findsOneWidget);
     await tapText('Turn everything off');
     expect(DualSource.instance.active, isFalse);
+    expect(DualSource.instance.muteOriginal, isFalse);
+    expect(find.text('Turn everything off'), findsNothing);
   });
 }
