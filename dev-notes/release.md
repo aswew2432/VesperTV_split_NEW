@@ -106,6 +106,13 @@ is not its own commit); `publish` publishes the draft once all of them succeeded
   job stops — a debug-signed APK cannot update an installed VesperTV (CLAUDE.md §5) — and the draft
   waits: upload the locally built, verified `app-release.apk` (step 2 below) to the draft and publish
   it by hand.
+  - **No key at all?** A manual "Android build" run can pass `allow_debug_signed` together with
+    `release_tag`: the universal APK is then built with the debug key and attached as
+    `VesperTV-android-debug-signed.apk`. The all-platform run never does this, and a release that
+    already carries `app-release.apk` is not replaced by a debug-signed build. It installs on a fresh
+    device but cannot update an installed VesperTV signed with another key. v1.0.76 was published this
+    way on 2026-12-04 because the four secrets were not set; once they are, run "Android build" for the
+    same tag and the signed `app-release.apk` replaces it (the other `.apk` is removed).
 - **iPhone / Apple TV** `.ipa`s are unsigned: the build of record, not something to install. TestFlight
   stays a manual run (`ios-build.yml` / `tvos-build.yml` with `testflight`).
 - One platform at a time still works: every platform workflow takes `release_tag` by hand
