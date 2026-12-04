@@ -206,7 +206,6 @@ class DesktopDualSound {
 
   DualSoundPlayer? _sound;
   String? _url;
-  Map<String, String> _headers = const {};
   StreamSubscription<double>? _volumeSub;
   StreamSubscription<String>? _errorSub;
   Timer? _timer;
@@ -236,7 +235,6 @@ class DesktopDualSound {
     if (_sound != null && _url == url) return;
     await stop();
     _url = url;
-    _headers = headers;
     final generation = ++_generation;
     final sound = await open(url, headers);
     if (generation != _generation) {
@@ -290,7 +288,6 @@ class DesktopDualSound {
     final sound = _sound;
     _sound = null;
     _url = null;
-    _headers = const {};
     _nextOpenAt = null;
     _resetFollow();
     await _volumeSub?.cancel();
@@ -399,10 +396,9 @@ class DesktopDualSound {
     final pos = r.ms;
     if (pos < 0 || anchor < 0) return; // mpv reports no position yet
     final previous = _lastAnchor;
-    final jumped = previous != null && (anchor - previous).abs() > jumpMs;
     _lastAnchor = anchor;
-    if (jumped) {
-      await _pictureJumped(previous!, anchor, pos, sound);
+    if (previous != null && (anchor - previous).abs() > jumpMs) {
+      await _pictureJumped(previous, anchor, pos, sound);
       return;
     }
     final base = _base;
