@@ -18,6 +18,11 @@ on:
   push:
     branches: ['**']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Attach app-release.apk to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
   workflow_call:
     inputs:
       release_tag:
