@@ -12,6 +12,7 @@ import 'desktop_catchup.dart';
 import 'epg_service.dart';
 import 'playlist_manager.dart';
 import 'storage_service.dart';
+import 'desktop_dual_sound.dart';
 import 'desktop_live_recovery.dart';
 import 'desktop_stream_setup.dart';
 import 'dual_source.dart';
@@ -173,6 +174,7 @@ class DesktopMiniPlayer {
     // Dual source belongs to the channel it was set on in full screen.
     DualSource.instance.clear();
     final player = _ensurePlayer();
+    unawaited(DesktopDualSound.dispose(player));
     final leaving = channel.value;
     channel.value = ch;
     // Review of the Apple TV merge (2026-11-30): a second OK during the

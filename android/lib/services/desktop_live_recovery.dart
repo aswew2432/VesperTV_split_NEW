@@ -11,6 +11,7 @@ import '../models/channel.dart';
 import '../models/playlist_profile.dart';
 import 'channel_copy_fallback.dart';
 import 'desktop_audio.dart';
+import 'desktop_dual_sound.dart';
 import 'desktop_stream_setup.dart';
 import 'live_backup_servers.dart';
 import 'mpv_freeze_guard.dart';
@@ -64,6 +65,8 @@ class DesktopLiveRecovery {
     _byPlayer[player]?.dispose();
     _byPlayer[player] = null;
     DesktopAudio.forget(player);
+    // Dual source's second sound plays on a player of its own: it goes too.
+    unawaited(DesktopDualSound.dispose(player));
     unawaited(disposeDesktopPlayer(player));
   }
 

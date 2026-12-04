@@ -51,6 +51,7 @@ import '../widgets/desktop_data_pool_card.dart';
 import '../widgets/desktop_quality_badges.dart';
 import '../widgets/desktop_subtitles.dart';
 import '../services/desktop_audio.dart';
+import '../services/desktop_dual_sound.dart';
 import '../widgets/player_bar_title.dart';
 import '../utils/channel_name_matching.dart';
 import '../widgets/player_controls.dart';
@@ -862,20 +863,29 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
 
   // ------------------------------------------------------------ Dual source
 
-  /// Dual source changed (player > Dual source, or its own tile): mpv plays
-  /// the external sound (`audio-add`) instead of the stream's own, or
-  /// nothing at all.
+  /// Dual source changed (player > Dual source, or its own tile): the
+  /// external sound plays on a second player next to the picture, which
+  /// follows it ([DesktopDualSound]); without one, the picture's own sound
+  /// is turned off or given back.
   void _onDualSourceChanged() {
     unawaited(_applyDualAudio());
     if (mounted) setState(() {});
   }
 
+  /// The second sound of this player: one per player, so it goes off with
+  /// the player itself (and with the mini player, which drops Dual source).
+  late final DesktopDualSound _dualSound =
+      DesktopDualSound.of(_player, open: MpvDualSoundPlayer.open);
+
   Future<void> _applyDualAudio() async {
     final d = DualSource.instance;
     try {
       if (d.audioUrl != null) {
-        await _player.setAudioTrack(AudioTrack.uri(d.audioUrl!));
-      } else if (d.muteOriginal) {
+        await _dualSound.start(d.audioUrl!, headers: d.audioHeaders);
+        return;
+      }
+      await _dualSound.stop();
+      if (d.muteOriginal) {
         await _player.setAudioTrack(AudioTrack.no());
       } else {
         await _player.setAudioTrack(AudioTrack.auto());
@@ -1550,7 +1560,8 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen> {
       }
       await openDesktopStream(_player, channel, start: resume, play: play);
       if (!current()) return;
-      // Dual source: mpv keeps an external sound per file, so add it again.
+      // Dual source: the picture's own sound is off (or the second sound's
+      // player is asked again for the same link).
       if (DualSource.instance.active) unawaited(_applyDualAudio());
       if (channel.isLive) Tuliprox.instance.noteStarted(channel);
       DesktopLiveRecovery.of(_player).watch(channel);

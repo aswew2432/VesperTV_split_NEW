@@ -17,8 +17,9 @@ import 'subtitle_tracks.dart';
 /// from another link, the stream's own sound can be muted, and Live pause &
 /// rewind keeps working — on every player: Android (ExoPlayer, a second
 /// audio-only player that follows the picture, native `ExternalAudio.java`)
-/// and Windows / macOS / Linux / iPhone / Apple TV (media_kit: mpv's
-/// `audio-add`). Audio delay is the player's own Audio sync control, which
+/// and Windows / macOS / Linux / iPhone / Apple TV (media_kit: a second
+/// sound-only player that follows the picture, `desktop_dual_sound.dart`).
+/// Audio delay is the player's own Audio sync control, which
 /// moves the picture against the sound — the second sound follows the main
 /// sound, so that control lines it up too.
 ///
@@ -139,7 +140,7 @@ class DualSource extends ChangeNotifier {
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// A second sound can play next to the picture: the vendored Android
-  /// player's bridge, or mpv's `audio-add`. (Apple TV without libmpv keeps
+  /// player's bridge, or its own media_kit player. (Apple TV without libmpv keeps
   /// Apple's own player: there the sheet offers the mute only.)
   static bool get soundSupported => _android || (!kIsWeb && usesMediaKit);
 

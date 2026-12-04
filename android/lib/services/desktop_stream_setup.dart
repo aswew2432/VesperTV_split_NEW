@@ -13,6 +13,7 @@ import '../utils/desktop_platform.dart' show isAppleTv, isLinuxDesktop;
 import 'apple_tv_render_size.dart';
 import 'apple_tv_video_plane.dart';
 import 'desktop_audio.dart';
+import 'desktop_dual_sound.dart';
 import 'recording_service.dart';
 import 'stream_open_check.dart';
 import 'live_stream_format.dart';
@@ -211,9 +212,13 @@ String get desktopDeviceName => isAppleTv
 /// player, Multiview): reconnect tuning, the User-Agent above, mpv errors
 /// into Send log (a refused stream used to fail silently), and Settings >
 /// Playback > Audio ([DesktopAudio]; never passthrough in Multiview).
-void configureDesktopStreamPlayer(Player player, String tag) {
+///
+/// [audio] false: a player that is not one of the app's own sounds (Dual
+/// source's second sound drives its own: [desktop_dual_sound.dart]).
+void configureDesktopStreamPlayer(Player player, String tag,
+    {bool audio = true}) {
   final native = player.platform as NativePlayer;
-  DesktopAudio.track(player, multiview: tag == 'multiview');
+  if (audio) DesktopAudio.track(player, multiview: tag == 'multiview');
   // Software video: no GPU surfaces ([desktopSoftwareHwdec]).
   final hwdec = desktopSoftwareHwdec;
   if (hwdec != null) native.setProperty('hwdec', hwdec);
@@ -505,6 +510,8 @@ Future<void> openDesktopStream(Player player, Channel channel,
           httpHeaders:
               channel.httpHeaders.isEmpty ? null : channel.httpHeaders),
       play: play);
+  // Dual source: a new file selects the picture's own sound again.
+  await DesktopDualSound.afterOpen(player);
   MpvLiveCushion.opened(player,
       live: live, gradual: VodBuffering.liveBufferMs < 0, name: channel.name);
 }

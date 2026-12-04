@@ -26,6 +26,8 @@ not part of the request. The Subtitles button still lists the stream's own track
 | media_kit players apply it | `screens/desktop_player_screen.dart` (`_applyDualAudio`, tiles, pill) |
 | Android native bridge | `third_party/video_player_android/.../DualSourceBridge.java` (`vespertv/dual_source`) |
 | Android second sound | `third_party/video_player_android/.../ExternalAudio.java` |
+| media_kit second sound | `android/lib/services/desktop_dual_sound.dart` (`DesktopDualSound`) |
+| Follow-loop tests | `test/desktop_dual_sound_test.dart` |
 
 Tiles: `dual_source` and `mute_original` in the TV options row and the touch bar of the Android
 player, the TV options row of the Apple TV / computer player, and a **Dual source** pill on
@@ -39,10 +41,37 @@ It is also dropped when the Android player goes to Multiview (`releaseLive`).
 
 ### media_kit (Windows, macOS, Linux, iPhone, Apple TV)
 
-mpv's own external audio: `AudioTrack.uri(url)` (`audio-add … select …`), `AudioTrack.no()` for
-"no sound", `AudioTrack.auto()` to go back. Applied again after every open (mpv keeps the
-track per file). `audio-delay` (Audio sync) is mpv's own, so it moves an external sound against
-the picture like any other. Headers the link needs can't be passed to `audio-add`.
+A **second, sound-only media_kit player** that follows the picture's player — the same design
+as Android's `ExternalAudio`, in `desktop_dual_sound.dart` (`DesktopDualSound`): the picture's
+own sound is turned off with `AudioTrack.no()` (a track, not the volume: passed-through sound
+ignores the volume), the second player opens the link (`vid=no`, no disk cache, 8 MB forward
+cache, `audio-spdif` like the picture) and every 500 ms
+
+* the picture pauses / buffers → the sound pauses; both playing → the sound's `speed` is nudged
+  (≤ 20 %, pitch kept) until `sound position − picture position` is the offset both had when
+  they started (25 ms dead band);
+* the picture's timeline **restarts** (a live reconnect: its position falls back to near zero)
+  → the sound goes on where it is and the offset is taken again;
+* the picture **moves** (a seek, a jump of more than 3 s in one tick) → a seekable sound seeks
+  by the same amount; a live one waits as long as the picture went back (Live pause & rewind,
+  ≤ 20 s) and then plays what the picture shows now, or is opened again at its live edge;
+* a sound that ends, fails or never starts is opened again after a growing wait
+  (5, 10, 20, 40, 60 s), never at once;
+* the sound is never more than one reopen per 15 s out of sync and never reopened twice within
+  5 s, whatever asked for it.
+
+The volume slider belongs to the picture's player; the sound's volume follows it. Headers are
+passed to the link. `openDesktopStream` turns the picture's own sound off again after every
+open (`DesktopDualSound.afterOpen`); the mini player drops the second sound with Dual source
+(`DesktopMiniPlayer.play` / `clear`, `DesktopLiveRecovery.disposePlayer`).
+
+**Why not mpv's `audio-add`** (what v1.0.76 did, `AudioTrack.uri`): mpv opens the added link as
+its own demuxer, rebased to start at 0, while the picture is however long into its stream — so
+every (re)selection of the track seeks the external demuxer and resets playback, and the
+picture stalls until the two timelines meet. The app's freeze guard then "repaired" that by
+reopening the channel, again and again: "it work but it just loop after few second" (owner,
+2026-12-04, Linux and Android). With its own player the sound can never stall, drop or restart
+the picture, and `audio-add` cannot take the link's headers either.
 
 ### Android (ExoPlayer)
 
@@ -68,7 +97,10 @@ ExoPlayer has no external-audio API. Two ways were considered:
 * the picture **moves** (a seek, a jump of more than 3 s in one tick) → a seekable sound file
   seeks by the same amount; a live sound stream is reopened at its own live edge, which is where
   the picture is after a jump to live;
-* a failed sound is opened again after 5 s;
+* a failed or **ended** live sound is opened again after a growing wait (5, 10, 20, 40, 60 s),
+  never at once — `play()` on an ended live stream replays the same few seconds from its start;
+* a resync is at most one per 15 s and a reopen never comes twice within 5 s: a stream that is
+  simply slower is corrected by the speed alone instead of being restarted every few seconds;
 * **Live pause & rewind**: an MPEG-TS sound keeps its own `Timeshift` copy, armed and jumped
   exactly like the picture's (`VideoPlayer.TimeshiftMirror`, called from `setTimeshift` /
   `timeshiftJump`), capped at 512 MB of storage (`Timeshift.setMaxDisk`) so two copies share the
@@ -107,5 +139,6 @@ side-by-side player, a backup server) goes through `PlaybackService._prepareDual
   there, not an external sound (`DualSource.soundSupported`).
 * Not run on hardware in this environment (no Flutter / Dart / JDK / Gradle in the sandbox):
   syntax-checked only (tree-sitter for Dart, javalang for Java), plus `test/dual_source_test.dart`
-  for the state and the sheet. Worth a real box before release — especially the follow loop
-  against a live reconnect and the passthrough reopen.
+  for the state and the sheet and `test/desktop_dual_sound_test.dart` for the media_kit follow
+  loop (fakes for the picture and the sound; no real mpv). Worth a real box before release —
+  especially the follow loop against a live reconnect and the passthrough reopen.
