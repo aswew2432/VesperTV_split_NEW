@@ -3,9 +3,13 @@
 Added 2026-12-03 (owner: "make it web os build also and make it same look and
 feature for lg tv"; then "no flutter it ok but i want same look for web os").
 
-**State: written, never built or run.** Nothing here has been compiled, no TV
-has seen it. The first CI run and the first install on a TV are the tests —
-see "Not verified yet" at the end.
+**State: the `.ipk` builds in CI (first green run 2026-12-05), no TV has seen
+it.** The build needed three fixes, all in the build tooling, none in the app:
+`wakelock_plus` pinned for the SDK's Dart, the newer framework APIs the app
+uses translated for the SDK's Flutter (`tools/webos/patch_old_sdk.py`), and the
+`video_player_android` stand-in gaining `isAudioPassthroughEnabled`. What the
+run does not show is whether it works on a TV — see "Not verified yet" at the
+end.
 
 ## What it is
 
@@ -50,6 +54,8 @@ What the script changes in its copy:
 | `package_info_plus` stays on the app's `^10.2.1` | with the vendored `package_info_plus_webos` (interface `>=3.0.0 <5.0.0`). LG's copy needs interface ^2.0.1, which only `package_info_plus` 6.x uses, and 6.x depends on `web <=0.6.0` — unresolvable next to `media_kit_video` 2.x (`web ^1.1.0`). 10.2.1 needs Dart ≥3.10.0 / Flutter ≥3.38.1, which the SDK's 3.38.10 / 3.10.9 meet |
 | adds `video_player_webos` (vendored), `sqflite_webos`, `path_provider_webos`, `shared_preferences_webos`, `package_info_plus_webos` (vendored), `url_launcher_webos` | the webOS halves of packages the app already uses (LG's plugin set, one pinned commit) |
 | drops `media_kit_libs_*` and the `*_tvos` plugins | implementations for other platforms; the app never imports them |
+| `wakelock_plus` → `^1.6.1` | the app's `^1.8.0` needs Dart ≥3.11.0 (1.7.0 and later); the SDK carries 3.10.9. The app never calls it on a TV (every call is behind `!isWebOS`) |
+| `lib/**` via `tools/webos/patch_old_sdk.py` | the app is written against Flutter 3.47 and the SDK pins 3.38.10: `TickerMode.valuesOf(context).enabled` → `TickerMode.of(context)`, `scrollCacheExtent: ScrollCacheExtent.pixels(x)` → `cacheExtent: x` (and `ScrollCacheExtent` out of the `show` lists), `SizeTransition(alignment: …)` → `axisAlignment` (the number the alignment's y / x was). Each is the old API's documented equivalent; anything else it meets stops the build |
 | `lib/utils/webos_flag.dart`: `isWebOS = true` | the TV build flag (`final`, not `const`: a const false would make every `if (isWebOS)` a dead-code warning in the other builds' `flutter analyze`) |
 | `webos/meta/appinfo.json` version, `webos/meta/icon.png` | from `pubspec.yaml` / `assets/icon/icon_flat.png` |
 
@@ -117,26 +123,18 @@ line to flip after a test on a real TV is in `webos_stream_headers.dart`.
 
 ## Not verified yet
 
-1. **`pub get` under the SDK's Dart.** Checked by hand: the packages the
-   script touches (`video_player_hdr`, `video_player_android`,
-   `video_player_platform_interface` 6.9.0, `media_kit_video` 2.0.1,
-   `flutter_inappwebview` 6.1.5 and its platform packages, the LG plugins).
-   The rest of the app's dependencies were not; the first `webos-build.yml`
-   run shows any that need a pin.
-2. **The SDK's CLI.** `flutter-webos pub get`, `build webos --parallel`,
-   the NDK installer's `-y`, and the `.ipk` path
-   (`build/webos/<arch>/<mode>/ipk/*.ipk`) come from the SDK's source and
-   docs, not from a run.
-3. **The video hole under `TvCanvas`.** The vendored plugin reports the
+1. **It runs on a TV.** The `.ipk` is built and installs with `ares-install`,
+   that is all CI can show. Every item below is about the running app.
+2. **The video hole under `TvCanvas`.** The vendored plugin reports the
    video widget's rect through the render tree's transform
    (`third_party/video_player_webos/VESPERTV.md`); the engine side
    (`webos/exported_windows`, `resize`) is a prebuilt artifact whose units
    could not be read. Check on the first TV that the picture fills its place.
-4. **The header payload** (above) and **which key the remote's Back sends** —
+3. **The header payload** (above) and **which key the remote's Back sends** —
    the embedder may call it Escape, Go Back or something else. Every new key
    is logged once as `webOS key: …` (Send log); if Back is not `escape` /
    `goBack` / `browserBack`, add it in `services/desktop_back_key.dart`.
-5. 32-bit ARM is what the NDK's environment selects (`OECORE_TARGET_ARCH=arm`);
+4. 32-bit ARM is what the NDK's environment selects (`OECORE_TARGET_ARCH=arm`);
    if a TV needs `arm64`, pass `--target-arch arm64` in `build.sh`.
 
 ## Installing on a TV (Developer Mode)
