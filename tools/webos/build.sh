@@ -10,8 +10,10 @@
 # The app's own pubspec cannot resolve under the SDK's Flutter (3.38.10), and
 # a TV must not carry the Android / desktop plugin halves, so the build runs on
 # a private copy of the repository with the webOS dependency set
-# (tools/webos/make_pubspec.py). Nothing in the working tree changes. The
-# result is copied to build/webos-dist/VesperTV-webos.ipk.
+# (tools/webos/make_pubspec.py) and the handful of newer framework APIs the
+# app uses translated to the SDK's (tools/webos/patch_old_sdk.py). Nothing in
+# the working tree changes. The result is copied to
+# build/webos-dist/VesperTV-webos.ipk.
 set -euo pipefail
 
 mode=release
@@ -56,6 +58,10 @@ cp -a "$work/android/lib" "$work/lib"
 rm -f "$work/pubspec.lock"
 
 python3 "$repo/tools/webos/make_pubspec.py" "$work/pubspec.yaml"
+
+# The app is written against Flutter 3.47; the SDK's 3.38.10 lacks a few of
+# the framework APIs it uses. Translated in this copy only.
+python3 "$repo/tools/webos/patch_old_sdk.py" "$work/lib"
 
 # The TV build flag: true in this copy only (android/lib/utils/webos_flag.dart).
 python3 - "$work/lib/utils/webos_flag.dart" <<'PY'

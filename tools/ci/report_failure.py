@@ -69,6 +69,13 @@ FAILURE_MARKER = re.compile(
 
 CAUSED_BY = re.compile(r"Caused by:")
 
+# Every distinct error line, as warnings (a step keeps ten errors only), in
+# pieces that fit an annotation: a Dart compile against an older SDK fails
+# with dozens of lines, and the log file is not always downloadable where
+# the run is watched.
+MAX_ALL_ERRORS = 9
+ALL_ERRORS_PIECE = 3700
+
 # GitHub keeps 4096 characters of an annotation; stay inside that.
 MAX_MESSAGE = 3900
 LINE_ERRORS_EACH_END = 3
@@ -157,6 +164,14 @@ def main():
         command("error", f"line {number}: {line}", title + " - first errors")
     for number, line in last:
         command("error", f"line {number}: {line}", title + " - last errors")
+    if len(hits) > 2 * LINE_ERRORS_EACH_END:
+        text = numbered(hits)
+        pieces = [text[i:i + ALL_ERRORS_PIECE]
+                  for i in range(0, len(text), ALL_ERRORS_PIECE)]
+        for index, piece in enumerate(pieces[:MAX_ALL_ERRORS], 1):
+            command("warning", piece,
+                    title + f" - all {len(hits)} error lines "
+                            f"({index}/{min(len(pieces), MAX_ALL_ERRORS)})")
 
     # Gradle's reason: the `Caused by:` chain, last ones first.
     causes = []
