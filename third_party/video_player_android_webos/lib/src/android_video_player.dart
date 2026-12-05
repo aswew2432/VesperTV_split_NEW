@@ -22,4 +22,11 @@ class AndroidVideoPlayer extends VideoPlayerPlatform {
   Future<void> setAudioTrackTypeDisabled(int playerId, bool disabled) =>
       throw UnimplementedError(
           'setAudioTrackTypeDisabled is Android only (player $playerId)');
+
+  /// VesperTV's addition to the vendored Android plugin: whether this
+  /// player's sink permits encoded output, so it cannot be muted per tile
+  /// (Multiview reopens such a player as PCM). Android only.
+  Future<bool> isAudioPassthroughEnabled(int playerId) =>
+      throw UnimplementedError(
+          'isAudioPassthroughEnabled is Android only (player $playerId)');
 }

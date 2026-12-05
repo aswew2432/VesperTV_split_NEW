@@ -1,8 +1,10 @@
 # video_player_android (webOS build stand-in)
 
 Not a copy of anything: a hand-written, Dart-only package that carries the
-name `video_player_android` and the two symbols the app imports from the real
-one (`AndroidVideoPlayer`, `AndroidVideoPlayerOptions`).
+name `video_player_android` and the symbols the app imports from the real one:
+`AndroidVideoPlayer` (with VesperTV's own `setAudioTrackTypeDisabled` and
+`isAudioPassthroughEnabled`, which only throw there) and
+`AndroidVideoPlayerOptions`.
 
 Why: the LG TV build uses LG's flutter-webOS SDK, which pins an older Flutter
 (3.38.10 / Dart 3.10.9) than the real `third_party/video_player_android`
