@@ -1,0 +1,80 @@
+# LG TV (webOS 4.x) HTML app: webos_html/ packaged as an installable .ipk
+# (dev-notes/webos-html.md). No SDK and no Flutter — ares-package only.
+#
+# Manual on purpose: the app is small and nothing else depends on it, so it
+# does not run on every push. "release_tag" attaches VesperTV-webos-html.ipk
+# to that release; empty = artifact only. It never touches the Flutter
+# build's VesperTV-webos.ipk.
+name: webOS HTML build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Attach the .ipk to this release (its tag must be the commit built); empty = artifact only
+        type: string
+        default: ''
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: webOS CLI (ares)
+        run: |
+          npm install -g @webos-tools/cli
+          ares -V
+
+      # Drives the page in jsdom with the remote's keys against a fake panel
+      # and the real fetch helper (tools/webos_html/smoke_test.js).
+      - name: Check the app (headless)
+        run: |
+          npm install --no-save --no-audit --no-fund jsdom@22
+          node tools/webos_html/smoke_test.js
+
+      - name: Package
+        run: |
+          ares-package webos_html -o build/webos-html-dist
+          ls -l build/webos-html-dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VesperTV-webos-html
+          path: build/webos-html-dist/*.ipk
+          if-no-files-found: error
+
+  release:
+    name: Attach to the release
+    needs: build
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VesperTV-webos-html
+          path: dl
+      - name: Upload VesperTV-webos-html.ipk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Only the build of the release's own commit goes on it.
+          tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG is $tag_sha but this run built $GITHUB_SHA"; exit 1
+          fi
+          f="$(find dl -name '*.ipk' -type f | head -1)"
+          if [ -z "$f" ]; then echo "No .ipk in the artifact"; find dl; exit 1; fi
+          cp "$f" VesperTV-webos-html.ipk
+          ls -l VesperTV-webos-html.ipk
+          gh release upload "$TAG" VesperTV-webos-html.ipk --clobber --repo "$REPO"
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'

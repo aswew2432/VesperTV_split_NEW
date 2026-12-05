@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VesperTV</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div id="header-title">VesperTV</div>
+    <div id="header-right"><span id="header-playlist"></span><span id="header-clock"></span></div>
+  </div>
+  <div id="screen"></div>
+  <div id="footer"><span id="hint"></span></div>
+</div>
+
+<div id="player" class="hidden">
+  <video id="video"></video>
+  <div id="player-spin" class="spinner hidden"></div>
+  <div id="player-top" class="hidden">
+    <div class="pt" id="player-title"></div>
+    <div class="ps" id="player-sub"></div>
+    <div class="pd" id="player-desc"></div>
+  </div>
+  <div id="player-bottom" class="hidden">
+    <div class="bar" id="player-bar"><div class="fill" id="player-fill"></div></div>
+    <div class="ptime"><span id="player-pos"></span><span id="player-dur"></span></div>
+    <div class="phint" id="player-hint"></div>
+  </div>
+  <div id="player-osd" class="hidden"></div>
+  <div id="player-menu" class="hidden"></div>
+  <div id="player-error" class="hidden"></div>
+</div>
+
+<div id="modal" class="hidden"></div>
+<div id="loading" class="hidden"><div class="spinner"></div><div id="loading-text">Loading…</div></div>
+<div id="toast" class="hidden"></div>
+
+<!-- Plain scripts, in order; no modules: an installed webOS app runs from a
+     file:// page and its own files cannot be fetched as modules. -->
+<script src="js/core.js"></script>
+<script src="js/net.js"></script>
+<script src="js/crypto.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/epg.js"></script>
+<script src="js/player.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/pairing.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
