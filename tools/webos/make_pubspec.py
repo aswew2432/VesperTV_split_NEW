@@ -50,13 +50,23 @@ REPLACE_DEPENDENCY = {
     ],
 }
 
-# Versions pinned for this build only. None at the moment: package_info_plus
-# stays on the app's ^10.2.1, because the build uses the vendored
-# package_info_plus_webos (third_party/package_info_plus_webos/VESPERTV.md),
+# Versions pinned for this build only.
+#
+# wakelock_plus: the app asks for ^1.8.0, but 1.7.0 and later need Dart
+# >=3.11.0 and the SDK carries 3.10.9 — the first webos-build.yml run stopped
+# there ("Because nox_iptv depends on wakelock_plus >=1.7.0 which requires SDK
+# version >=3.11.0 <4.0.0, version solving failed", 2026-12-04). 1.6.x is the
+# last line that resolves under the SDK, and the app never calls it on a TV
+# (every call is behind `!isWebOS`).
+#
+# package_info_plus stays on the app's ^10.2.1, because the build uses the
+# vendored package_info_plus_webos (third_party/package_info_plus_webos/VESPERTV.md),
 # which works with the platform interface 10.x is on. LG's own copy asks for
 # interface ^2.0.1, which forced package_info_plus 6.0.0 and its `web <=0.6.0`
 # — unresolvable next to media_kit_video 2.x.
-PIN = {}
+PIN = {
+    "wakelock_plus": "^1.6.1",
+}
 
 # In dependency_overrides: the path of a vendored package this build swaps.
 REPLACE_OVERRIDE_PATH = {
