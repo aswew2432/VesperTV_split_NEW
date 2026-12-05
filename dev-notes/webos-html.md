@@ -170,9 +170,11 @@ downgrade, remove the Flutter app first —
    without a PC but puts playlist links, with credentials, on that server, and
    needs a relay change and a redeploy.
 2. **Relay CORS for pairing.** Not changed; pairing works through the helper.
-3. **Releases.** `VesperTV-webos-html.ipk` (`.github/workflows/webos-html-build.yml`,
-   manual runs only) is a separate asset; `VesperTV-webos.ipk` is still the
-   Flutter build.
+3. **Releases.** `VesperTV-webos-html.ipk` (`.github/workflows/webos-html-build.yml`)
+   would be a separate asset; `VesperTV-webos.ipk` is still the Flutter
+   build. The workflow is manual, and GitHub only starts it once its file is
+   on the default branch — on 2026-12-05 it was only on
+   `arena/34f53c17-vespertv-split-new`, so the steps were run by hand.
 
 ## Not verified yet
 

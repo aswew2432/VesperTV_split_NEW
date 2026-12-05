@@ -5,6 +5,10 @@
 # does not run on every push. "release_tag" attaches VesperTV-webos-html.ipk
 # to that release; empty = artifact only. It never touches the Flutter
 # build's VesperTV-webos.ipk.
+#
+# GitHub only lets a workflow_dispatch workflow be started once its file is
+# on the repository's default branch; until then the same steps are run by
+# hand (dev-notes/webos-html.md, "Build, check, install").
 name: webOS HTML build
 
 on:
