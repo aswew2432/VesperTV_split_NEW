@@ -8,8 +8,10 @@ newer**, so it cannot run on a 2018–2019 LG TV (webOS 4.x). This is a separate
 small app for those TVs: HTML, CSS and ES5 JavaScript, no SDK and no build
 step.
 
-**State: written, packaged and checked on a PC. No TV has run it yet** — see
-"Not verified yet" at the end.
+**State: the owner reports the 0.1.0 build runs on the TV (2026-12-06).** The
+0.2.0 redesign below was checked in jsdom and looked at in headless Chromium
+at 1920x1080 against a fake panel; it has not been on a TV yet — see "Not
+verified yet" at the end.
 
 ## What is in it
 
@@ -17,6 +19,14 @@ Live TV, movies, series, groups, search, favorites, recently watched with
 resume points, now & next, a TV guide, Xtream Codes and M3U playlists (with an
 XMLTV guide), playlist entry with the remote and "add from my phone" (QR code).
 Audio and subtitle choice where the TV reports its tracks.
+
+The screen is laid out like IPTVnator (owner, 2026-12-06): a sidebar with the
+sections (Home, Live TV, Movies, Series, TV guide, Favorites, Recent,
+Playlists, Settings), a top bar with the playlist chip, search and the clock,
+and a dashboard with "Continue watching", shelves and a tile grid. Live TV
+keeps the channel list on the left and plays in a slot on the right, so the
+list stays usable; Blue (or OK on the picture) goes full screen and Back
+returns to the slot. The phone pairing screen is unchanged.
 
 Not in it, by agreement: Live pause & rewind, a second sound, Multiview. It
 plays what the TV's own browser can play (HLS first; `.ts` as a fallback for
@@ -99,11 +109,14 @@ limit, per-IP and concurrency caps, pairing CORS).
 
 | Where | Keys |
 |---|---|
-| Browsing | arrows move, OK opens, Back goes back (Back on the first screen asks to leave) |
+| Sidebar | Up / Down sections, Right or Back back to the screen, OK opens |
+| Browsing | arrows move, OK opens, Back goes back (Back on the first screen asks to leave), Left at the left edge opens the sidebar |
 | | Red favorite / remove, Green search, Yellow TV guide |
-| Guide | ◀ ▶ programmes, ▲ ▼ channels, OK details, Yellow jump to now |
-| Player (live) | OK / Play / Pause shows the programme, ▲ ▼ change channel, Red favorite, Blue / Info more text, Yellow / Menu tracks, Back closes |
-| Player (movie, episode) | OK / Play / Pause pauses, ◀ ▶ and REW / FF seek 10 s, ▲ ▼ next / previous in the list, Red favorite, Yellow / Menu tracks |
+| Live TV | OK watches, Up / Down channels, Blue full screen, Yellow guide, Red favorite |
+| Guide | Left / Right programmes, Up / Down channels, OK details, Yellow jump to now |
+| Player, live, in the slot | the remote drives the list; OK on the picture (or Blue) goes full screen, Yellow guide, Red favorite on a channel row, Back closes |
+| Player, live, full screen | Up / Down change channel, OK / Play / Pause shows the programme, Blue / Info back to the slot, Red favorite, Yellow / Menu tracks, Back back to the slot, then closes |
+| Player (movie, episode) | OK / Play / Pause pauses, Left / Right and REW / FF seek 10 s, Up / Down next / previous in the list, Red favorite, Yellow / Menu tracks, Back closes |
 | Long download | Back cancels it |
 
 ## Files
@@ -111,7 +124,8 @@ limit, per-IP and concurrency caps, pairing CORS).
 ```
 webos_html/
   appinfo.json          id com.vespertv.app, type web, main index.html, requiredACG []
-  index.html            the page; classic <script> tags only
+  index.html            the shell (sidebar, top bar, screen, footer hint, player,
+                        dialogs); classic <script> tags only
   css/app.css           1920x1080 layout, one stylesheet
   icon.png largeIcon.png
   js/core.js            namespace V, storage, playlists, favorites, recent, resume,
@@ -124,8 +138,9 @@ webos_html/
   js/catalog.js         Xtream and M3U catalogs, groups, search, stream links
   js/epg.js             per-channel guide (Xtream) or XMLTV file, 3 at a time, cached
   js/player.js          <video>, source changes, retries, tracks, resume, channel zap
-  js/ui.js              home, groups, lists, movie and series pages, search,
-                        favorites, recent, playlists, pairing, settings, diagnostics
+  js/ui.js              dashboard, Live TV (list + video slot), groups, lists, movie
+                        and series pages, search, favorites, recent, playlists, pairing,
+                        settings, diagnostics
   js/guide.js           the TV guide grid
   js/pairing.js         "add from my phone"
   js/app.js             start-up, key routing, pointer focus
@@ -146,7 +161,7 @@ query string; one media element; CSS without `gap`, `inset` or `:is()`.
 
 ```
 npm install -g @webos-tools/cli
-ares-package webos_html -o build/webos-html-dist      # com.vespertv.app_0.1.0_all.ipk
+ares-package webos_html -o build/webos-html-dist      # com.vespertv.app_0.2.0_all.ipk
 ```
 
 `ares-package` 3.2.6 minifies the JavaScript. The minified files were checked
@@ -161,7 +176,8 @@ npm install --no-save jsdom@22
 node tools/webos_html/smoke_test.js
 ```
 
-87 checks: AES-GCM against OpenSSL, the parsers, playlists, groups, lists,
+95 checks: the shell (sidebar, top bar, dashboard tiles, the Live TV slot and
+full screen), AES-GCM against OpenSSL, the parsers, playlists, groups, lists,
 now & next, the player (source changes, zap, resume, tracks menu), search,
 favorites, the guide, pairing (read directly: plain GET, 403, then the app
 header), the helper choice (relay, computer, off) and both helpers' answers,
@@ -177,13 +193,13 @@ private key"):
 ares-setup-device                       # name, TV IP, port 9922, user prisoner
 # on the TV: Developer Mode -> Key Server on
 ares-novacom --device <name> --getkey   # six-character passphrase
-ares-install -d <name> com.vespertv.app_0.1.0_all.ipk
+ares-install -d <name> com.vespertv.app_0.2.0_all.ipk
 ares-launch -d <name> com.vespertv.app
 ```
 
 The app id is the same as the Flutter build's, so installing this `.ipk`
 **replaces** the Flutter app on the TV (and the other way round). Its version
-is `0.1.0`, lower than the Flutter app's `1.0.77`: if the TV refuses it as a
+is `0.2.0` (0.1.0 before the redesign), lower than the Flutter app's `1.0.77`: if the TV refuses it as a
 downgrade, remove the Flutter app first —
 `ares-install -d <name> --remove com.vespertv.app` — and install again.
 
@@ -204,6 +220,10 @@ downgrade, remove the Flutter app first —
    not from the tag's commit. The build machine cannot reach
    `uploads.github.com`, so the upload ran as a one-off workflow that was
    deleted again.
+4. **Look: IPTVnator, phone pairing kept** (2026-12-06). Sidebar, top bar,
+   dashboard with shelves and tiles, Live TV with the picture in a slot beside
+   the list. Hints name the keys in words (no arrow glyphs); every screen was
+   looked at in headless Chromium at 1920x1080.
 
 Still open: the relay has to be redeployed before either the relay helper or
 direct pairing works on a TV, and the workflows only run once they are on the
@@ -212,7 +232,8 @@ default branch — on 2026-12-05 they were only on
 
 ## Not verified yet
 
-- Nothing has run on a TV: HLS playback in the TV's browser, the source-change
+- The 0.2.0 redesign has not run on a TV (the owner reports 0.1.0 does): HLS
+  playback in the TV's browser, the source-change
   sequence, resume, the track menu through `luna://com.webos.media` (LG
   discourages direct calls and old TVs may not answer; the menu says so when
   the TV reports no tracks), the Magic Remote pointer, focus movement with a
@@ -225,3 +246,6 @@ default branch — on 2026-12-05 they were only on
   relay without it answers 404, which the app reports as a helper error.
 - jsdom has no layout or video pipeline: a green check means the page's own
   code runs, not that the picture plays.
+- The redesign was only looked at in headless Chromium (1920x1080, a fake
+  panel and a canvas stream): pointer hover, focus movement with the TV's real
+  layout and the slot / full-screen switch with a real stream are unverified.

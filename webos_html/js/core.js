@@ -12,7 +12,7 @@
   'use strict';
 
   var V = window.V = {};
-  V.VERSION = '0.1.0';
+  V.VERSION = '0.2.0';
   V.APP_ID = 'com.vespertv.app';
   V.RELAY = 'https://pair.vespertv.app';
   /* The fetch helper: the relay's own /api/fetch (the suggested choice) or
@@ -58,6 +58,40 @@
   };
   V.trim = function (s) { return String(s === null || s === undefined ? '' : s).replace(/^\s+|\s+$/g, ''); };
 
+  /* ---------------------------------------------------------- icons ---- */
+  /* Inline SVG, drawn with currentColor so a button can colour its icon.
+   * Shapes are simple on purpose: they must read at 10 feet. */
+
+  var ICONS = {
+    home: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+    live: '<rect x="2.5" y="6.5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    movies: '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5" fill="none" stroke="currentColor" stroke-width="2"/>',
+    series: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l5 3-5 3z"/>',
+    guide: '<rect x="3" y="4.5" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9.5h18M9 9.5v11M15 9.5v11" fill="none" stroke="currentColor" stroke-width="2"/>',
+    heart: '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>',
+    recent: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5.2l3.4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    playlists: '<rect x="3" y="4" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    settings: '<path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="17" r="2.2"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    play: '<path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z"/>',
+    plus: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 18.5h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    star: '<path d="M12 17.3l6.2 3.7-1.6-7 5.4-4.7-7.2-.6L12 2 9.2 8.7 2 9.3l5.4 4.7-1.6 7z"/>',
+    chevron: '<path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    back: '<path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    subtitles: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 15h4M13 15h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+  };
+  V.icon = function (name, cls) {
+    var s = document.createElement('span');
+    s.className = 'icon' + (cls ? ' ' + cls : '');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="none">' + (ICONS[name] || '') + '</svg>';
+    return s;
+  };
+
   /* --------------------------------------------------------- format ---- */
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -66,7 +100,8 @@
     return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   };
   V.duration = function (sec) {
-    sec = Math.max(0, Math.floor(sec || 0));
+    /* A stream without a length reports Infinity (or NaN): show 0:00. */
+    sec = (typeof sec === 'number' && isFinite(sec)) ? Math.max(0, Math.floor(sec)) : 0;
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
     return (h ? h + ':' + pad2(m) : String(m)) + ':' + pad2(s);
   };
@@ -307,8 +342,8 @@
     cur: null,
     layer: function () {
       if (V.modal.isOpen()) return V.$('#modal');
-      if (V.player && V.player.isOpen()) return V.$('#player');
-      return V.$('#screen');
+      if (V.player && V.player.isOpen() && V.player.wantsKeys()) return V.$('#player');
+      return V.$('#app');
     },
     set: function (el, noScroll) {
       if (!el || !el.classList) return;
@@ -336,6 +371,9 @@
       });
     },
     first: function (root, selector) {
+      /* The sidebar and the top bar belong to the layer, but "the first
+       * thing" means the first thing in the screen. */
+      if (!root && !selector && this.layer() === V.$('#app')) root = V.$('#screen .screen:not(.hidden)') || V.$('#app');
       var list = selector ? V.$$(selector, root || this.layer()).filter(function (el) { return el.offsetWidth > 0; })
         : this.items(root);
       if (list.length) this.set(list[0]);
@@ -491,7 +529,7 @@
 
   /* --------------------------------------------------------- screens ---- */
 
-  V.HINT = 'OK  Select     Back  Back     Red  Favorite     Green  Search     Yellow  TV guide';
+  V.HINT = 'OK  Select     Back  Back     Red  Favorite     Green  Search     Yellow  TV guide     Left  Sections';
 
   V.nav = {
     stack: [],
@@ -522,14 +560,19 @@
       }
       return this.push(screen);
     },
+    _pop: function () {
+      var top = this.top();
+      if (!top) return;
+      if (top.onDestroy) top.onDestroy();
+      if (top.root.parentNode) top.root.parentNode.removeChild(top.root);
+      this.stack.pop();
+    },
     back: function () {
       var top = this.top();
       if (!top) return;
       if (top.back && top.back()) return;
       if (this.stack.length === 1) { V.app.confirmExit(); return; }
-      if (top.onDestroy) top.onDestroy();
-      if (top.root.parentNode) top.root.parentNode.removeChild(top.root);
-      this.stack.pop();
+      this._pop();
       var prev = this.top();
       V.show(prev.root, true);
       if (prev.onShow) prev.onShow();
@@ -541,24 +584,38 @@
     },
     /* Back to a fresh home screen. */
     home: function () {
-      while (this.stack.length > 1) {
-        var s = this.stack.pop();
-        if (s.onDestroy) s.onDestroy();
-        if (s.root.parentNode) s.root.parentNode.removeChild(s.root);
-      }
+      while (this.stack.length > 1) this._pop();
       this.replace(V.ui.home());
+    },
+    /* A sidebar section: everything above the dashboard goes and the new
+     * screen is pushed on top of it, so Back returns to the dashboard. */
+    section: function (screen) {
+      while (this.stack.length > 1) this._pop();
+      if (!this.stack.length) this.push(V.ui.home());
+      this.push(screen);
     },
     sync: function () {
       var top = this.top();
-      V.$('#header-title').textContent = top && top.title ? top.title : 'VesperTV';
       V.$('#hint').textContent = top && top.hint ? top.hint : V.HINT;
       var pl = V.catalog && V.catalog.pl;
-      V.$('#header-playlist').textContent = pl ? pl.name : '';
+      V.$('#header-playlist').textContent = pl ? pl.name : 'No playlist';
+      V.$('#header-playlist-type').textContent = pl
+        ? (pl.type === 'xtream' ? 'Xtream Codes' : 'M3U') + '   ·   ' + V.ui.count(V.catalog.live.items.length, 'channel', 'channels')
+        : 'Add one to start watching';
+      V.shell.sync();
     },
     key: function (k, e) {
       var top = this.top();
       if (!top) return false;
       var cur = V.focus.cur, dir = V.keyDir(k);
+      if (V.shell.inSide()) {
+        /* In the sidebar: up and down walk it, right (or Back) goes back to
+         * the screen, OK opens the section. */
+        if (dir === 'up' || dir === 'down') { V.shell.step(dir === 'down' ? 1 : -1); return true; }
+        if (dir === 'right' || V.isBack(k)) { V.shell.toScreen(); return true; }
+        if (k === KEYS.ENTER) { if (cur) cur.click(); return true; }
+        return true;
+      }
       if (V.isInput(cur)) {
         /* The TV's own keyboard is open or was just closed: never walk away
          * from a field on the same Back press that closed the keyboard. */
@@ -577,7 +634,8 @@
       }
       if (dir) {
         if (top.arrow && top.arrow(dir)) return true;
-        V.focus.move(dir);
+        /* Nothing further left in the screen: the sidebar. */
+        if (!V.focus.move(dir) && dir === 'left') { V.shell.toSide(); return true; }
         return true;
       }
       if (k === KEYS.ENTER) { if (cur) cur.click(); return true; }
@@ -592,12 +650,102 @@
     }
   };
 
+  /* ------------------------------------------------------------ shell ---- */
+  /* The sidebar and the top bar: the parts of the frame that never change.
+   * A screen says which section it belongs to (screen.side). */
+
+  var SIDE = [
+    { id: 'home', label: 'Home', icon: 'home', open: function () { V.nav.home(); } },
+    { id: 'live', label: 'Live TV', icon: 'live', pl: true, open: function () { V.nav.section(V.ui.watch()); } },
+    { id: 'movies', label: 'Movies', icon: 'movies', pl: true, open: function () { V.nav.section(V.ui.groups('vod')); } },
+    { id: 'series', label: 'Series', icon: 'series', pl: true, open: function () { V.nav.section(V.ui.groups('series')); } },
+    { id: 'guide', label: 'TV guide', icon: 'guide', pl: true, open: function () { V.nav.section(V.ui.guide(null)); } },
+    { id: 'favorites', label: 'Favorites', icon: 'heart', pl: true, open: function () { V.nav.section(V.ui.favorites()); } },
+    { id: 'recent', label: 'Recent', icon: 'recent', pl: true, open: function () { V.nav.section(V.ui.recent()); } },
+    { id: 'playlists', label: 'Playlists', icon: 'playlists', open: function () { V.nav.section(V.ui.playlists()); } },
+    { id: 'settings', label: 'Settings', icon: 'settings', open: function () { V.nav.section(V.ui.settings()); } }
+  ];
+
+  V.shell = {
+    items: [],
+    build: function () {
+      var side = V.$('#side'), items = [];
+      V.clear(side);
+      SIDE.forEach(function (it) {
+        var el = V.el('div', 'side-item');
+        el.appendChild(V.icon(it.icon));
+        el.appendChild(V.el('div', 'sl', it.label));
+        el._side = it.id;
+        V.focusable(el, function () { V.shell.go(it.id); });
+        side.appendChild(el);
+        items.push(el);
+      });
+      V.shell.items = items;
+      V.$('#top-playlist-icon').appendChild(V.icon('playlists'));
+      V.$('#top-playlist-chev').appendChild(V.icon('chevron'));
+      V.$('#top-search-icon').appendChild(V.icon('search'));
+      V.focusable(V.$('#top-playlist'), function () { V.shell.go('playlists'); });
+      V.focusable(V.$('#top-search'), function () {
+        if (V.catalog && V.catalog.pl) V.nav.push(V.ui.search());
+        else V.toast('Add a playlist first');
+      });
+    },
+    go: function (id) {
+      var it = null;
+      for (var i = 0; i < SIDE.length; i++) if (SIDE[i].id === id) it = SIDE[i];
+      if (!it) return;
+      if (V.modal.isOpen()) V.modal.close();
+      if (V.player && V.player.isOpen()) V.player.close();
+      if (it.pl && !(V.catalog && V.catalog.pl)) { V.toast('Add a playlist first'); return; }
+      it.open();
+    },
+    sync: function () {
+      var top = V.nav.top(), id = top && top.side ? top.side : '', hasPl = !!(V.catalog && V.catalog.pl);
+      V.shell.items.forEach(function (el) {
+        var it = null;
+        for (var i = 0; i < SIDE.length; i++) if (SIDE[i].id === el._side) it = SIDE[i];
+        el.classList.toggle('active', el._side === id);
+        el.classList.toggle('dim', !!(it && it.pl) && !hasPl);
+      });
+    },
+    inSide: function () {
+      var c = V.focus.cur;
+      return !!c && V.$('#side').contains(c);
+    },
+    toSide: function () {
+      var list = V.shell.items, el = null, cur = V.focus.cur;
+      /* Remember where the viewer was in the screen. */
+      V.shell.from = (cur && cur !== V.$('#top-playlist') && cur !== V.$('#top-search') && V.$('#screen').contains(cur)) ? cur : null;
+      for (var i = 0; i < list.length; i++) if (list[i].classList.contains('active')) el = list[i];
+      V.focus.set(el || list[0], true);
+    },
+    toScreen: function () {
+      var top = V.nav.top(), f = V.shell.from;
+      if (!top) return;
+      V.focus.clear();
+      if (f && top.root.contains(f) && f.offsetWidth > 0) V.focus.set(f, true);
+      else V.focus.first(top.root);
+    },
+    step: function (d) {
+      var list = V.shell.items, at = list.indexOf(V.focus.cur);
+      if (at < 0) { V.shell.toSide(); return; }
+      V.focus.set(list[Math.max(0, Math.min(list.length - 1, at + d))], true);
+    }
+  };
+
   /* ----------------------------------------------------------- widgets ---- */
 
   V.ui = {};
-  V.ui.button = function (label, onClick, cls) {
-    var b = V.el('div', 'btn' + (cls ? ' ' + cls : ''), label);
+  V.ui.button = function (label, onClick, cls, icon) {
+    var b = V.el('div', 'btn' + (cls ? ' ' + cls : ''));
+    if (icon) b.appendChild(V.icon(icon));
+    b.appendChild(V.el('span', 'bl', label));
     return V.focusable(b, onClick);
+  };
+  V.ui.buttonLabel = function (b, text) {
+    var l = b.querySelector('.bl');
+    if (l) l.textContent = text; else b.textContent = text;
+    return b;
   };
   V.ui.field = function (label, value, placeholder, type) {
     var wrap = V.el('div', 'field');
@@ -660,7 +808,8 @@
       var list = V.el('div', 'rows');
       options.forEach(function (o) {
         var row = V.el('div', 'row');
-        row.appendChild(V.el('div', 'name', o.label + (o.value === current ? '   ✓' : '')));
+        row.appendChild(V.el('div', 'name', o.label));
+        if (o.value === current) row.appendChild(V.icon('check', 'tick'));
         V.focusable(row, function () { end(o.value); });
         list.appendChild(row);
       });

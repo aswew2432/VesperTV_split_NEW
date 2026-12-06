@@ -270,21 +270,29 @@ function boot(opts) {
   }
   Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get() { return hidden(this) ? 0 : 100; } });
   Object.defineProperty(win.HTMLElement.prototype, 'offsetHeight', { get() { return hidden(this) ? 0 : 50; } });
-  const SIDE_BY_SIDE = ['tile', 'card', 'btn', 'prog'];
-  const sideBySide = (el) => el.classList && SIDE_BY_SIDE.some((c) => el.classList.contains(c));
+  /* A rough model of the real layout: the sidebar, the top bar, the Live TV
+   * panel and rows of buttons or cards sit side by side; everything else
+   * stacks downwards from its parent's top-left corner. */
+  const IN_A_ROW = ['buttons', 'tiles', 'cards', 'actions', 'watch', 'watch-tabs', 'shelf-head', 'feats', 'row'];
+  const inARow = (el) => el.id === 'app' || el.id === 'topbar' || (el.classList && IN_A_ROW.some((c) => el.classList.contains(c)));
+  const WIDTHS = { tile: 300, card: 300, btn: 300, prog: 300, tab: 300, 'side-item': 100 };
+  const widthOf = (el) => {
+    if (!el.classList) return 100;
+    for (const c in WIDTHS) if (el.classList.contains(c)) return WIDTHS[c];
+    return 100;
+  };
   win.Element.prototype.getBoundingClientRect = function () {
-    /* A rough layout: tiles, cards, buttons and programmes sit side by side,
-     * everything else stacks downwards from its parent's top-left corner. */
     const parent = this.parentNode;
     if (!parent || !parent.getBoundingClientRect) return { left: 0, top: 0, right: 1000, bottom: 76, width: 1000, height: 76, x: 0, y: 0 };
     const pr = parent.getBoundingClientRect();
     const sibs = Array.prototype.slice.call(parent.children);
+    const row = inARow(parent);
     let x = pr.left, y = pr.top;
     for (let j = 0; j < sibs.indexOf(this); j++) {
-      if (sideBySide(sibs[j])) x += 320; else y += 80;
+      if (row) x += widthOf(sibs[j]); else y += 80;
     }
-    if (sideBySide(this)) return { left: x, top: y, right: x + 300, bottom: y + 76, width: 300, height: 76, x: x, y: y };
-    return { left: pr.left, top: y, right: pr.left + 1000, bottom: y + 76, width: 1000, height: 76, x: pr.left, y: y };
+    const w = row ? widthOf(this) : Math.max(100, pr.right - x);
+    return { left: x, top: y, right: x + w, bottom: y + 76, width: w, height: 76, x: x, y: y };
   };
   const video = win.document.getElementById('video');
   let mediaTime = 0, mediaDur = NaN;
@@ -454,31 +462,56 @@ async function main() {
   let src = doc.querySelector('#video source');
   check('player opens with the HLS link', V.player.isOpen() && src && src.src === 'http://panel.test:8080/live/user/pass/100.m3u8', src && src.src);
   check('only one <source>', b.all('#video source').length === 1);
+  check('the video plays in the panel, not full screen', V.player.state().slot && !V.player.state().full && doc.querySelector('#player').classList.contains('slot'));
+  check('the playing channel is marked in the list', firstRow.classList.contains('playing') && !b.rowNamed('News 2').classList.contains('playing'));
+  b.key(K.DOWN);
+  await settle();
+  check('▼ walks the list while the video keeps playing', V.focus.cur === b.rowNamed('News 2') && V.player.state().item.name === 'News 1' &&
+    doc.querySelector('#video source').src.indexOf('/100.m3u8') > 0, V.focus.cur && V.focus.cur.className);
+  b.enter(b.rowNamed('News 2'));
+  await settle();
+  src = doc.querySelector('#video source');
+  check('OK plays the other channel', V.player.state().item.name === 'News 2' && src.src.indexOf('/102.m3u8') > 0 && b.all('#video source').length === 1 &&
+    b.rowNamed('News 2').classList.contains('playing') && !firstRow.classList.contains('playing'), src && src.src);
+  b.key(K.RED);
+  check('Red adds the channel to favorites', V.favorites.has(V.catalog.pl.id, 'live', '102'));
+  b.key(K.BLUE);
+  check('Blue makes it full screen', V.player.state().full === true && !doc.querySelector('#player').classList.contains('slot'));
+  b.key(K.UP);
+  await settle();
+  src = doc.querySelector('#video source');
+  check('▲ changes channel in full screen', V.player.state().item.name === 'News 1' && src.src.indexOf('/100.m3u8') > 0 && b.all('#video source').length === 1 &&
+    V.player.state().full === true, src && src.src);
   b.key(K.DOWN);
   await settle();
   src = doc.querySelector('#video source');
-  check('▼ changes channel', V.player.state().item.name === 'News 2' && src.src.indexOf('/102.m3u8') > 0 && b.all('#video source').length === 1);
-  b.key(K.RED);
-  check('Red adds the channel to favorites', V.favorites.has(V.catalog.pl.id, 'live', '102'));
+  check('▼ goes back to the other channel', V.player.state().item.name === 'News 2' && src.src.indexOf('/102.m3u8') > 0 && b.all('#video source').length === 1, src && src.src);
   b.key(K.YELLOW);
   await settle(30);
   check('track menu opens and reports honestly', V.player.state().mode === 'menu' && /does not report/.test(doc.querySelector('#player-menu .note').textContent), doc.querySelector('#player-menu').textContent);
   b.key(K.BACK);
   check('Back closes the menu, not the player', V.player.isOpen() && V.player.state().mode === 'play');
   b.key(K.BACK);
-  check('Back closes the player', !V.player.isOpen() && b.screen() && V.nav.top().title === 'News');
+  check('Back leaves full screen; the video keeps playing in the panel', V.player.isOpen() && V.player.state().full === false && V.focus.cur === b.rowNamed('News 2'),
+    V.focus.cur && V.focus.cur.className);
+  b.key(K.BACK);
+  check('Back closes the player', !V.player.isOpen() && b.screen() && V.nav.top().title === 'Live TV' && b.all('#video source').length === 0);
+  b.key(K.BACK);
+  await settle();
+  check('Back from Live TV goes to the dashboard', V.nav.stack.length === 1 && V.nav.top().title === 'VesperTV' && b.tile('Movies'));
 
   /* --- movies: detail, play, resume ------------------------------------ */
-  b.key(K.BACK); b.key(K.BACK);
-  await settle();
   b.enter(b.tile('Movies'));
   await settle();
   b.enter(b.rowNamed('Action'));
   await settle(12);
-  check('movie card', b.all('.card', b.screen()).length === 1 && b.all('.card .ct')[0].textContent === 'Alpha Movie');
-  b.enter(b.all('.card')[0]);
+  check('movie card', b.all('.card', b.screen()).length === 1 && b.all('.card .ct', b.screen())[0].textContent === 'Alpha Movie',
+    'screen=' + (b.screen() && b.screen().className) + ' title=' + V.nav.top().title + ' cards=' + b.all('.card', b.screen()).length + ' ct=' +
+    b.all('.card .ct', b.screen()).map((x) => x.textContent).join('|') + ' text=' + b.screen().textContent.slice(0, 200));
+  b.enter(b.all('.card', b.screen())[0]);
   await settle(12);
-  check('movie page', V.nav.top().title === 'Alpha Movie' && /A plot\./.test(b.screen().textContent) && /2:00:00/.test(b.screen().textContent));
+  check('movie page', V.nav.top().title === 'Alpha Movie' && /A plot\./.test(b.screen().textContent) && /2:00:00/.test(b.screen().textContent),
+    'title=' + V.nav.top().title + ' text=' + b.screen().textContent.slice(0, 300));
   b.enter(b.button('Play'));
   await settle();
   src = doc.querySelector('#video source');
@@ -506,7 +539,7 @@ async function main() {
   await settle();
   b.enter(b.rowNamed('Drama'));
   await settle(12);
-  b.enter(b.all('.card')[0]);
+  b.enter(b.all('.card', b.screen())[0]);
   await settle(12);
   check('series page lists the season and episodes', V.nav.top().title === 'Beta Show' && !!b.button('Season 1') && b.all('.row .name', b.screen()).map((n) => n.textContent).join('|') === 'Pilot|Second');
   b.enter(b.rowNamed('Second'));
@@ -519,7 +552,9 @@ async function main() {
   await settle();
 
   /* --- home: continue watching, search --------------------------------- */
-  check('home has Continue watching', /Continue watching/.test(b.screen().textContent) && b.all('.tile').length > 9);
+  check('home has the Continue watching banner and every section tile',
+    /Continue watching/.test(b.screen().textContent) && b.all('.tile').length === 9 && b.all('.card.wide').length >= 2,
+    'tiles=' + b.all('.tile').length + ' cards=' + b.all('.card.wide').length);
   b.key(K.GREEN);
   await settle();
   check('Green opens search', V.nav.top().title === 'Search');
@@ -594,7 +629,7 @@ async function main() {
   b.enter(b.rowNamed('Fetch helper'));
   await settle();
   const modalRows = b.all('.row', doc.querySelector('#modal')).filter((r) => r.querySelector('.name'));
-  check('the relay helper is marked as the current choice', modalRows.length === 3 && /relay/.test(modalRows[0].querySelector('.name').textContent) && /✓/.test(modalRows[0].querySelector('.name').textContent), modalRows.map((r) => r.querySelector('.name').textContent).join(' | '));
+  check('the relay helper is marked as the current choice', modalRows.length === 3 && /relay/.test(modalRows[0].querySelector('.name').textContent) && !!modalRows[0].querySelector('.icon.tick'), modalRows.map((r) => r.querySelector('.name').textContent).join(' | '));
   b.enter(modalRows.find((r) => /^A computer/.test(r.querySelector('.name').textContent)));
   await settle();
   check('it asks for the helper address', V.modal.isOpen() && !!doc.querySelector('#modal .field input'));
@@ -605,7 +640,7 @@ async function main() {
   b.enter(b.rowNamed('Diagnostics'));
   await settle();
   const diag = b.screen().querySelector('.mono').textContent;
-  check('diagnostics lists what the TV supports', /VesperTV 0\.1\.0/.test(diag) && /webOS services/.test(diag) && /Fetch helper/.test(diag));
+  check('diagnostics lists what the TV supports', diag.indexOf('VesperTV ' + V.VERSION) >= 0 && /webOS services/.test(diag) && /Fetch helper/.test(diag));
   b.enter(b.button('Test the pairing server'));
   await settle(20);
   check('pairing server test passes', V.modal.isOpen() && /can be read from this TV/.test(doc.querySelector('#modal').textContent), doc.querySelector('#modal').textContent);
@@ -631,7 +666,7 @@ async function main() {
     await settle();
     b.enter(b.rowNamed('VOD Series'));
     await settle();
-    b.enter(b.all('.card')[0]);
+    b.enter(b.all('.card', b.screen())[0]);
     await settle();
     check('M3U series groups its episodes', V.nav.top().title === 'Beta Show' && b.all('.row .name', b.screen()).map((n) => n.textContent).join('|') === 'Beta Show S01E01|Beta Show S01E02');
     b.enter(b.rowNamed('Beta Show S01E02'));

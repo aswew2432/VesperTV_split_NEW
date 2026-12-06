@@ -53,7 +53,7 @@
       }
       var handled;
       if (V.modal.isOpen()) handled = V.modal.key(k, e);
-      else if (V.player.isOpen()) handled = V.player.key(k, e);
+      else if (V.player.isOpen() && V.player.wantsKeys()) handled = V.player.key(k, e);
       else handled = V.nav.key(k, e);
       if (handled) e.preventDefault();
     },
@@ -65,6 +65,7 @@
 
     start: function () {
       V.player.init();
+      V.shell.build();
       V.app.clock();
       setInterval(V.app.clock, 30000);
       V.on(document, 'keydown', V.app.onKey);
@@ -74,10 +75,14 @@
       });
       V.on(document, 'click', function (e) {
         /* Runs after the element's own click handler, which may have opened
-         * a dialog or another screen: only take the focus back when the
-         * clicked element is still on the visible layer. */
-        var t = closestFocusable(e.target);
-        if (t && t.offsetWidth > 0 && V.focus.layer().contains(t)) V.focus.set(t, true);
+         * a dialog, started a video or moved the focus (a sidebar section,
+         * a tab, "All groups"): leave that focus alone, and only take the
+         * focus back when the clicked element is still on the visible
+         * layer and nothing else has it. */
+        var t = closestFocusable(e.target), layer = V.focus.layer(), c = V.focus.cur;
+        if (!t || t.offsetWidth === 0 || !layer.contains(t)) return;
+        if (c && c !== t && c.offsetWidth > 0 && layer.contains(c)) return;
+        V.focus.set(t, true);
       });
       document.addEventListener('error', function (e) {
         if (e.target && e.target.tagName === 'IMG') e.target.classList.add('broken');

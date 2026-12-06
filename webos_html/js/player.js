@@ -13,9 +13,31 @@
 (function (window, document) {
   'use strict';
   var V = window.V, K = V.KEYS;
-  var video, root, st = null, prevFocus = null, token = 0;
+  var video, root, st = null, prevFocus = null, fullPrev = null, token = 0;
 
   function $(id) { return document.getElementById(id); }
+
+  /* Full screen, or laid over the video slot of the Live TV screen. */
+  function place() {
+    var r;
+    if (st && st.slot && !st.full) {
+      r = st.slot.getBoundingClientRect();
+      root.style.left = r.left + 'px';
+      root.style.top = r.top + 'px';
+      root.style.width = r.width + 'px';
+      root.style.height = r.height + 'px';
+      root.classList.add('slot');
+    } else {
+      root.style.left = '';
+      root.style.top = '';
+      root.style.width = '';
+      root.style.height = '';
+      root.classList.remove('slot');
+    }
+  }
+  function changed(item) {
+    if (typeof V.player.onChange === 'function') { try { V.player.onChange(item); } catch (e) { /* the screen may be gone */ } }
+  }
 
   function spinner(on) { V.show($('player-spin'), on); }
   function showControls(on, sticky) {
@@ -53,6 +75,7 @@
     st.lastSave = now;
     var pos = 0, dur = 0;
     try { pos = video.currentTime || 0; dur = video.duration || 0; } catch (e) { return; }
+    if (!isFinite(dur)) dur = 0;
     if (!pos) return;
     if (dur && pos > dur - 15) {
       V.resume.clear(st.plId, st.item.kind, st.item.id);
@@ -77,9 +100,9 @@
       V.show($('player-bar'), false);
     } else {
       $('player-pos').textContent = V.duration(pos);
-      $('player-dur').textContent = dur ? V.duration(dur) : '';
+      $('player-dur').textContent = dur && isFinite(dur) ? V.duration(dur) : '';
       V.show($('player-bar'), true);
-      var pct = dur ? Math.min(100, Math.max(0, pos / dur * 100)) : 0;
+      var pct = dur && isFinite(dur) ? Math.min(100, Math.max(0, pos / dur * 100)) : 0;
       $('player-fill').style.width = pct.toFixed(2) + '%';
     }
   }
@@ -90,8 +113,10 @@
     $('player-desc').textContent = '';
     $('player-top').classList.remove('expanded');
     $('player-hint').textContent = st.live
-      ? '▲ ▼  Channel      OK  Info      Yellow  Subtitles / audio      Red  Favorite      Back  Close'
-      : 'OK  Pause      ◀ ▶  Seek      Yellow  Subtitles / audio      Red  Favorite      Back  Close';
+      ? (st.slot && !st.full
+        ? 'OK  Full screen      Up / Down  Channels      Yellow  Guide      Red  Favorite      Back  Close'
+        : 'Up / Down  Channel      OK  Info      Yellow  Subtitles / audio      Red  Favorite      Back  Close')
+      : 'OK  Pause      Left / Right  Seek      Yellow  Subtitles / audio      Red  Favorite      Back  Close';
     if (!st.live) {
       $('player-sub').textContent = (item.seriesName ? item.seriesName + ' · ' : '') + (item.sub || '');
       return;
@@ -336,7 +361,8 @@
     st.lastSeek = now;
     var pos = 0, dur = 0;
     try { pos = video.currentTime; dur = video.duration || 0; } catch (e) { return; }
-    if (!dur) return;
+    /* No length (a live stream in a "film" item): there is nothing to seek in. */
+    if (!dur || !isFinite(dur)) return;
     var to = Math.max(0, Math.min(dur - 1, pos + delta));
     try { video.currentTime = to; } catch (e) { return; }
     showControls(true);
@@ -352,7 +378,7 @@
     if (!st || !st.live || !st.list || !st.list.length) return;
     var i = st.index + dir;
     if (i < 0 || i >= st.list.length) { osd(dir < 0 ? 'First channel' : 'Last channel'); return; }
-    V.player.open(st.list[i], { list: st.list, index: i });
+    V.player.open(st.list[i], { list: st.list, index: i, slot: st.slot, full: st.full });
     osd((i + 1) + '   ' + st.list[i].name);
   }
   function toggleFavorite() {
@@ -371,8 +397,27 @@
   /* ---------------------------------------------------------- public ---- */
 
   V.player = {
+    onChange: null,          /* function (item or null): the screen marks the playing row */
     isOpen: function () { return !!st; },
     state: function () { return st; },
+    /* In a slot the remote drives the screen's list, not the player. */
+    wantsKeys: function () { return !!st && (!st.slot || st.full || st.mode === 'menu' || st.mode === 'error'); },
+    setFull: function (on) {
+      if (!st || !st.slot || st.full === on) return;
+      var keep = V.focus.cur;
+      st.full = on;
+      place();
+      showControls(true);
+      V.focus.clear();
+      if (on) fullPrev = keep;
+      else {
+        var p = fullPrev;
+        fullPrev = null;
+        if (p && document.body.contains(p) && p.offsetWidth > 0) V.focus.set(p, true);
+        else V.focus.set(st.slot, true);
+      }
+    },
+    tracks: function () { if (st && st.mode === 'play') openTracks(); },
 
     /* item: a live channel, movie or episode from the catalog.
      * opts: {list, index, start} — the channel list for ▲/▼ and the
@@ -391,17 +436,21 @@
         item: item, live: live, plId: pl.id, list: opts.list || null, index: opts.index || 0,
         start: start > 3 ? start : 0, token: 0, mode: 'loading', url: '',
         retries: 0, retryTimer: null, hideTimer: null, lastSeek: 0, lastSave: 0,
-        subs: item.subtitles || [], subCache: {}, sub: 'off', audio: null, luna: null, nn: null
+        subs: item.subtitles || [], subCache: {}, sub: 'off', audio: null, luna: null, nn: null,
+        slot: opts.slot || null, full: !!opts.full
       };
       var r = entry(item, live);
       r.pos = st.start;
       V.recent.push(r);
       V.show(root, true);
-      V.focus.clear();
+      place();
+      if (!st.slot) V.focus.clear();
       load();
+      changed(item);
     },
 
-    close: function () {
+    /* quiet: the screen is going away, so do not move the focus. */
+    close: function (quiet) {
       if (!st) return;
       savePosition(true);
       if (st.retryTimer) clearTimeout(st.retryTimer);
@@ -411,6 +460,9 @@
       try { video.load(); } catch (e) { /* ignore */ }
       V.show(root, false);
       st = null;
+      place();
+      changed(null);
+      if (quiet) { prevFocus = null; fullPrev = null; return; }
       /* The screen under the player may show a new resume point. */
       var top = V.nav.top();
       if (top && top.onShow) top.onShow();
@@ -435,7 +487,8 @@
       }
       switch (k) {
         case K.BACK: case K.ESC: case K.BACKSPACE: case K.STOP:
-          V.player.close(); return true;
+          if (st.slot && st.full) V.player.setFull(false); else V.player.close();
+          return true;
         case K.ENTER: case K.PLAY: case K.PAUSE:
           if (st.live) toggleInfo(); else togglePause();
           return true;
@@ -445,7 +498,9 @@
         case K.DOWN: zap(1); return true;
         case K.RED: toggleFavorite(); return true;
         case K.YELLOW: case K.MENU: openTracks(); return true;
-        case K.BLUE: case K.INFO: toggleInfo(); return true;
+        case K.BLUE: case K.INFO:
+          if (st.slot) V.player.setFull(!st.full); else toggleInfo();
+          return true;
         default: return true;
       }
     },
@@ -482,7 +537,7 @@
         if (!st || st.live) return;
         V.resume.clear(st.plId, st.item.kind, st.item.id);
         var r = entry(st.item, false);
-        r.dur = video.duration || 0;
+        r.dur = isFinite(video.duration) ? video.duration : 0;
         V.recent.push(r);
         showControls(true, true);
       });

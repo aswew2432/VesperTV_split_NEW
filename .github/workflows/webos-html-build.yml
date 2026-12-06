@@ -10,7 +10,7 @@
 # VesperTV-webos.ipk is this app from the next release on; the Flutter build
 # (webos-build.yml, needs webOS TV 26 Re:New+) is no longer part of releases.
 # Same app id (com.vespertv.app), so it installs over the Flutter app; its
-# own version is 0.1.0.
+# own version is 0.2.0 (was 0.1.0 before the 2026-12-06 redesign).
 #
 # GitHub only lets a workflow_dispatch workflow be started once its file is
 # on the repository's default branch; until then the same steps are run by

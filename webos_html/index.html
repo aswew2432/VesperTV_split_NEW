@@ -7,15 +7,30 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<!-- Shell: the sidebar (sections), the top bar (playlist, search, clock) and
+     the current screen. The look follows IPTVnator's dark dashboard. -->
 <div id="app">
-  <div id="header">
-    <div id="header-title">VesperTV</div>
-    <div id="header-right"><span id="header-playlist"></span><span id="header-clock"></span></div>
+  <div id="side"></div>
+  <div id="main">
+    <div id="topbar">
+      <div id="top-playlist" class="top-chip">
+        <span class="ic" id="top-playlist-icon"></span>
+        <span class="tx"><b id="header-playlist">No playlist</b><i id="header-playlist-type">Add one to start watching</i></span>
+        <span class="ic chev" id="top-playlist-chev"></span>
+      </div>
+      <div id="top-search" class="top-search">
+        <span class="ic" id="top-search-icon"></span>
+        <span class="ph">Search in this playlist…</span>
+      </div>
+      <div id="top-right"><span id="header-clock"></span></div>
+    </div>
+    <div id="screen"></div>
+    <div id="footer"><span id="hint"></span></div>
   </div>
-  <div id="screen"></div>
-  <div id="footer"><span id="hint"></span></div>
 </div>
 
+<!-- The player is one element that is either full screen or laid over the
+     video slot of the Live TV screen (js/player.js). -->
 <div id="player" class="hidden">
   <video id="video"></video>
   <div id="player-spin" class="spinner hidden"></div>

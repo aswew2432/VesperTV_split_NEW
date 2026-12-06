@@ -17,7 +17,8 @@
   V.ui.guide = function (focusChannel) {
     var screen = {
       title: 'TV guide',
-      hint: '◀ ▶  Programmes     ▲ ▼  Channels     OK  Details     Yellow  Now     Back  Back',
+      side: 'guide',
+      hint: 'Left / Right  Programmes     Up / Down  Channels     OK  Details     Yellow  Now     Back  Back',
       dead: false, browse: false
     };
     var t0, t1, channels = [], rows = [], rendered = 0, scroller, inner, ruler, askTimer = null;
@@ -180,10 +181,13 @@
       if (dir === 'left' || dir === 'right') {
         if (onName) {
           if (dir === 'right') {
-            var first = V.$('.prog', row.lane);
+            /* What is on now, not the earliest block (which may still be
+             * hidden under the channel column). */
+            var first = pick(row, Date.now()) || V.$('.prog', row.lane);
             if (first) V.focus.set(first); else scroller.scrollLeft += 30 * PX;
           }
-          return true;
+          /* Left from the channel column: let the frame take it (sidebar). */
+          return dir !== 'left';
         }
         var blocks = V.$$('.prog', row.lane), i = blocks.indexOf(cur);
         var next = blocks[i + (dir === 'right' ? 1 : -1)];
