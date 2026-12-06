@@ -198,6 +198,12 @@ downgrade, remove the Flutter app first —
    `release.yml` calls `.github/workflows/webos-html-build.yml`, which
    attaches `VesperTV-webos.ipk`; the Flutter webOS build is dropped from
    releases (its workflow stays for a manual run).
+   Done by hand on 2026-12-06: `VesperTV-webos.ipk` on `v1.0.77` is now this
+   app (65,702 bytes, built in CI from `d0a79fb`); the Flutter `.ipk` is no
+   longer on that release. The release notes say it was built from the branch,
+   not from the tag's commit. The build machine cannot reach
+   `uploads.github.com`, so the upload ran as a one-off workflow that was
+   deleted again.
 
 Still open: the relay has to be redeployed before either the relay helper or
 direct pairing works on a TV, and the workflows only run once they are on the
