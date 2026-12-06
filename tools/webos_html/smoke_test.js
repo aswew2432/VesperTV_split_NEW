@@ -5,9 +5,10 @@
  *   node tools/webos_html/smoke_test.js
  *
  * Loads index.html in jsdom with a fake network (an Xtream panel, an M3U
- * file, an XMLTV guide and the pairing relay behind a fetch helper) and
- * drives the app with the remote's key codes: playlists, groups, lists,
- * the player, resume, search, favorites, the guide, pairing and settings.
+ * file, an XMLTV guide, a pairing relay that answers directly, and both
+ * fetch helpers: the relay's own and one on a "computer") and drives the
+ * app with the remote's key codes: playlists, groups, lists, the player,
+ * resume, search, favorites, the guide, pairing and settings.
  * Also checks the AES-GCM code against Node's OpenSSL and the parsers.
  *
  * Needs jsdom (npm install --no-save jsdom@22). It cannot prove anything
@@ -140,7 +141,11 @@ function panel(u) {
 }
 
 const HELPER = 'http://192.168.1.10:8765/fetch';
-const net = { blockDirect: true, slow: 0, pairId: null, pairBlob: null, helperCalls: 0 };
+const net = {
+  blockDirect: true, slow: 0, pairId: null, pairBlob: null,
+  helperCalls: 0, relayCalls: 0, relayOff: false,
+  pairPlain: 0, pairHeader: 0, pair403: 0
+};
 
 function upstream(url) {
   const u = new URL(url);
@@ -151,19 +156,33 @@ function upstream(url) {
     if (u.pathname === '/sub.srt') return { status: 200, body: '1\n00:00:01,000 --> 00:00:04,000\nHello\n' };
     return panel(u);
   }
-  if (u.hostname === 'pair.vespertv.app') {
-    if (u.pathname.indexOf('/api/s/') === 0) {
-      const id = u.pathname.split('/').pop();
-      if (net.pairId && id === net.pairId) return { status: 200, body: net.pairBlob };
-      return { status: 404, body: '' };
-    }
-    if (u.pathname === '/p') return { status: 200, body: '<html></html>' };
-  }
+  if (u.hostname === 'pair.vespertv.app') return relay(u, true);
   if (u.hostname === 'example.com') return { status: 200, body: 'ok' };
   return { status: 404, body: '' };
 }
 
-function route(url) {
+/* The pairing relay as the app sees it after the 2026-12 update: CORS on the
+ * pairing GET, 403 without X-VesperTV-App (PAIR_REQUIRE_APP=1), and the
+ * /api/fetch proxy with the helper's contract. */
+function relay(u, appHeader) {
+  if (u.pathname.indexOf('/api/s/') === 0) {
+    const id = u.pathname.split('/').pop();
+    if (appHeader) net.pairHeader++; else net.pairPlain++;
+    if (!appHeader) { net.pair403++; return { status: 403, body: '{"error":"app header required"}' }; }
+    if (net.pairId && id === net.pairId) return { status: 200, body: net.pairBlob };
+    return { status: 404, body: '' };
+  }
+  if (u.pathname === '/api/fetch') {
+    if (net.relayOff) return { status: 404, body: '{"error":"not found"}' };   /* PAIR_FETCH_PROXY off */
+    net.relayCalls++;
+    const r = upstream(u.searchParams.get('url') || '');
+    return { status: 200, body: r.body, headers: { 'x-fetch-status': String(r.status), 'x-fetch-type': 'text/plain' } };
+  }
+  if (u.pathname === '/p') return { status: 200, body: '<html></html>' };
+  return { status: 404, body: '' };
+}
+
+function route(url, headers) {
   const u = new URL(url);
   if (u.pathname === '/fetch') {
     net.helperCalls++;
@@ -171,14 +190,14 @@ function route(url) {
     return { status: 200, body: r.body, headers: { 'x-fetch-status': String(r.status), 'x-fetch-type': 'text/plain' } };
   }
   if (u.hostname === 'panel.test' && net.blockDirect) return { blocked: true };
-  if (u.hostname === 'pair.vespertv.app') return { blocked: true };   /* no CORS headers */
+  if (u.hostname === 'pair.vespertv.app') return relay(u, !!(headers && headers['x-vespertv-app']));
   return upstream(url);
 }
 
 function installFakeXhr(win) {
-  function FakeXHR() { this.readyState = 0; this.status = 0; this.responseText = ''; this._headers = {}; this._url = ''; }
+  function FakeXHR() { this.readyState = 0; this.status = 0; this.responseText = ''; this._headers = {}; this._req = {}; this._url = ''; }
   FakeXHR.prototype.open = function (m, url) { this._url = url; this.readyState = 1; };
-  FakeXHR.prototype.setRequestHeader = function () {};
+  FakeXHR.prototype.setRequestHeader = function (n, v) { this._req[String(n).toLowerCase()] = v; };
   FakeXHR.prototype.getResponseHeader = function (n) { return this._headers[String(n).toLowerCase()] || null; };
   /* Like a real abort(): readyState 4 with status 0, no error event. */
   FakeXHR.prototype.abort = function () {
@@ -193,7 +212,7 @@ function installFakeXhr(win) {
       if (self._done) return;
       self._done = true;
       let res;
-      try { res = route(self._url); } catch (e) { res = { status: 500, body: String(e) }; }
+      try { res = route(self._url, self._req); } catch (e) { res = { status: 500, body: String(e) }; }
       if (res.blocked) {
         self.readyState = 4; self.status = 0;
         if (self.onerror) self.onerror();
@@ -381,18 +400,33 @@ async function main() {
   b.setInput(b.field('Password'), 'pass');
   b.enter(b.button('Save and connect'));
   await settle();
-  check('blocked server offers the fetch helper', V.modal.isOpen() && !!b.button('Set the helper', doc.querySelector('#modal')), b.all('.dialog h2').map((h) => h.textContent).join());
+  check('blocked server offers the fetch helper', V.modal.isOpen() && !!b.button('Choose a helper', doc.querySelector('#modal')), b.all('.dialog h2').map((h) => h.textContent).join());
   check('nothing was saved through the blocked path yet', V.net.last === null || V.net.last.tier !== 'helper');
-  b.enter(b.button('Set the helper', doc.querySelector('#modal')));
+  b.enter(b.button('Choose a helper', doc.querySelector('#modal')));
   await settle();
-  check('it asks for the helper address', V.modal.isOpen() && !!doc.querySelector('#modal .field input'));
-  b.setInput(doc.querySelector('#modal .field input'), HELPER);
-  b.enter(b.button('Save', doc.querySelector('#modal')));
+  const helperRows = () => b.all('.row', doc.querySelector('#modal')).filter((r) => r.querySelector('.name'));
+  const helperLabels = helperRows().map((r) => r.querySelector('.name').textContent);
+  check('the choice lists the relay, a computer and off', helperLabels.length === 3 && /relay/.test(helperLabels[0]) && /computer/.test(helperLabels[1]) && /^Off/.test(helperLabels[2]), helperLabels.join(' | '));
+  b.enter(helperRows()[0]);
   await settle(20);
-  check('playlist loads through the helper', V.catalog.pl && V.catalog.pl.name === 'Test panel' && V.catalog.live.items.length === 3, errors.join(' | '));
-  check('last request went through the helper', V.net.last && V.net.last.tier === 'helper' && net.helperCalls > 0);
+  check('playlist loads through the relay helper', V.catalog.pl && V.catalog.pl.name === 'Test panel' && V.catalog.live.items.length === 3 && net.relayCalls > 0, errors.join(' | '));
+  check('last request went through the helper', V.net.last && V.net.last.tier === 'helper');
   check('home shows the tiles', !!b.tile('Live TV') && b.tile('Live TV').querySelector('.s').textContent === '3 channels');
-  check('helper is remembered', V.settings.get('helper') === HELPER);
+  check('the relay helper is remembered', V.settings.get('helper') === V.RELAY_FETCH);
+
+  /* --- the relay helper: the body, the other server's status, its own failure */
+  {
+    const m3u = await V.net.get('http://panel.test/list.m3u');
+    check('the relay helper passes the body on', /#EXTM3U/.test(m3u) && V.net.last.tier === 'helper');
+    let e1 = null;
+    try { await V.net.get('http://panel.test/missing'); } catch (e) { e1 = e; }
+    check("the other server's 404 comes through the relay", e1 && e1.kind === 'http' && e1.status === 404 && e1.fromUpstream === true, e1 && e1.kind + ' ' + e1.status);
+    net.relayOff = true;
+    let e2 = null;
+    try { await V.net.get('http://panel.test/list.m3u'); } catch (e) { e2 = e; }
+    net.relayOff = false;
+    check('a relay without the fetch route is a helper error', e2 && e2.kind === 'helper' && e2.status === 404, e2 && e2.kind + ' ' + e2.status);
+  }
 
   /* --- arrow keys on the home tiles ----------------------------------- */
   {
@@ -548,6 +582,7 @@ async function main() {
   await wait(3000);                    /* the TV polls every 2.5 s */
   await settle(10);
   check('the phone result fills the form', V.nav.top().title === 'Add a playlist' && b.field('Name').value === 'From phone' && b.field('Server address').value === 'http://panel.test:8080' && b.field('Password').value === 'pass', errors.join(' | '));
+  check('the relay was read directly: one plain GET (403), then the app header', net.pairPlain === 1 && net.pair403 === 1 && net.pairHeader >= 1, 'plain ' + net.pairPlain + ' 403 ' + net.pair403 + ' header ' + net.pairHeader);
   net.pairId = null; net.pairBlob = null;
 
   /* --- settings, diagnostics ------------------------------------------- */
@@ -555,13 +590,29 @@ async function main() {
   await settle();
   b.enter(b.tile('Settings'));
   await settle();
+  /* --- switch the helper from the relay to a computer on the network ----- */
+  b.enter(b.rowNamed('Fetch helper'));
+  await settle();
+  const modalRows = b.all('.row', doc.querySelector('#modal')).filter((r) => r.querySelector('.name'));
+  check('the relay helper is marked as the current choice', modalRows.length === 3 && /relay/.test(modalRows[0].querySelector('.name').textContent) && /✓/.test(modalRows[0].querySelector('.name').textContent), modalRows.map((r) => r.querySelector('.name').textContent).join(' | '));
+  b.enter(modalRows.find((r) => /^A computer/.test(r.querySelector('.name').textContent)));
+  await settle();
+  check('it asks for the helper address', V.modal.isOpen() && !!doc.querySelector('#modal .field input'));
+  b.setInput(doc.querySelector('#modal .field input'), HELPER);
+  b.enter(b.button('Save', doc.querySelector('#modal')));
+  await settle(20);
+  check('the computer helper is remembered', V.settings.get('helper') === HELPER && b.rowNamed('Fetch helper').querySelector('.epg').textContent === HELPER);
   b.enter(b.rowNamed('Diagnostics'));
   await settle();
   const diag = b.screen().querySelector('.mono').textContent;
   check('diagnostics lists what the TV supports', /VesperTV 0\.1\.0/.test(diag) && /webOS services/.test(diag) && /Fetch helper/.test(diag));
+  b.enter(b.button('Test the pairing server'));
+  await settle(20);
+  check('pairing server test passes', V.modal.isOpen() && /can be read from this TV/.test(doc.querySelector('#modal').textContent), doc.querySelector('#modal').textContent);
+  b.key(K.BACK);
   b.enter(b.button('Test the fetch helper'));
   await settle(20);
-  check('helper self-test passes', V.modal.isOpen() && /helper answered/.test(doc.querySelector('#modal').textContent), doc.querySelector('#modal').textContent);
+  check('helper self-test passes', V.modal.isOpen() && /helper answered/.test(doc.querySelector('#modal').textContent) && net.helperCalls > 0, doc.querySelector('#modal').textContent);
   b.key(K.BACK);
   b.key(K.BACK); b.key(K.BACK);
 

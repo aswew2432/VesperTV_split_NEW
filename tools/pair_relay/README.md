@@ -53,6 +53,21 @@ Server half of Add Playlist > **From my phone** when the phone is *not* on the T
   a phone's camera opens VesperTV directly. Deployed 2026-11-20 (owner OK): `relay.py` +
   `sync.html` copied to `/opt/pair-relay/`, backup `relay.py.bak.20261120-200444`, only
   pair-relay restarted.
+- **Fetch helper** for the HTML webOS app (`webos_html/`, `dev-notes/webos-html.md`):
+  `GET /api/fetch?url=<address>` returns the body with `Access-Control-Allow-Origin: *` and
+  `X-Fetch-Status` (the other server's status). A webOS app runs from a `file://` page, so its
+  browser will not let it read a playlist or guide from a server that sends no CORS headers;
+  streams are unaffected and never come through here. **Off unless `PAIR_FETCH_PROXY=1`.** It is
+  an open proxy for *public* addresses: nginx `location = /api/fetch` rate-limits it (10 r/s + burst
+  40 per IP, no buffering, 120 s read timeout) and the relay refuses private, loopback and
+  link-local addresses — connecting to the address it checked, so DNS cannot be swapped afterwards
+  — follows at most 5 redirects, caps size (`PAIR_FETCH_MAX_MB`, 64), time (`PAIR_FETCH_TIMEOUT`,
+  60 s), 12 concurrent downloads and 600 requests a minute per IP. `PAIR_FETCH_ALLOW_HOSTS` is an
+  optional regex the host must match. One stderr line per fetch (host, status, bytes, seconds; never
+  the query string, which carries the viewer's password).
+- **Pairing CORS** (same update): the TV's `GET /api/s/<id>` and its `OPTIONS` preflight now carry
+  CORS headers, so the HTML app can poll without the helper. The phone's `PUT` gets none: it comes
+  from this relay's own page and stays same-origin.
 - `pair-relay.service` — systemd unit (`DynamicUser`, read-only filesystem, 128 MB cap).
 
 ## Local tests (no server access)
@@ -68,7 +83,33 @@ fixture tokens and a patched clock. Covers 90-day expiry/pruning, daily touch (i
 304), the exact 4 MB cap, 429 per IP/hour, 412/403/304, fourth-device GET/PUT refusal,
 leave and 30-day slot expiry, reset wipe/410/fixed marker expiry, hashed device metadata,
 single-use links versus multi-read Transfer, device-header enforcement and shared disk cap.
+`test_fetch.py` covers `/api/fetch` (off by default, headers, status pass-through, redirects,
+refusals, size limit, per-IP and concurrency caps) and the pairing CORS headers.
 All expiry checks use a patched clock. The smoke runs only against a disposable local relay.
+
+## Fetch helper + pairing CORS redeploy (prepared 2026-12-05, not deployed)
+
+The owner asked for this on 2026-12-05 for the HTML webOS app; **nothing has been deployed**
+and no server was touched. It changes three things, unlike the relay-only update below:
+`relay.py` (new `/api/fetch`, CORS on the pairing GET), the nginx config (one
+`limit_req_zone` and `location = /api/fetch`) and the systemd unit (`PAIR_FETCH_PROXY=1`).
+The owner runs these steps; do not run them without that go-ahead.
+
+1. Run the local tests above (`test_fetch.py` included).
+2. On the server, back up first, then copy `relay.py` to `/opt/pair-relay/`, add the
+   `pairfetch` zone and the `location = /api/fetch` block from `nginx-pair.conf` to the
+   existing `pair.vespertv.app` server block (keep every other location as it is), and add
+   `Environment=PAIR_FETCH_PROXY=1` to `/etc/systemd/system/pair-relay.service`.
+3. Validate, then reload: `python3 -m py_compile /opt/pair-relay/relay.py`, `nginx -t`,
+   `systemctl daemon-reload`, `systemctl restart pair-relay`, `systemctl is-active pair-relay`,
+   `systemctl reload nginx`.
+4. Check, without any playlist link of your own:
+   `curl -sS -D - -o /dev/null 'https://pair.vespertv.app/api/fetch?url=https%3A%2F%2Fexample.com%2F'`
+   (200, `X-Fetch-Status: 200`, `Access-Control-Allow-Origin: *`) and
+   `curl -sS -D - -o /dev/null -X OPTIONS https://pair.vespertv.app/api/s/aaaaaaaaaaaaaaaaaaaaaa`
+   (204 with `Access-Control-Allow-Origin: *`).
+5. To take the proxy off again: remove the `PAIR_FETCH_PROXY` line, `systemctl daemon-reload`,
+   `systemctl restart pair-relay`. The nginx block can stay; the route then answers 404.
 
 ## Device-limit / reset-wipe redeploy (pending owner approval)
 

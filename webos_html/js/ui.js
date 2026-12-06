@@ -180,15 +180,16 @@
     if (e && e.kind === 'blocked' && !helper) {
       return V.ui.confirm(
         'This server blocks direct requests',
-        'The playlist server does not let a TV app read it directly (CORS). VesperTV can ask a small helper program to fetch it instead.\n\n' +
-        'The helper runs on a computer on your network (tools/webos_html/fetch_helper.py). It sees the playlist link, including your username and password, and it has to be running whenever the TV loads the playlist. You can turn it off again in Settings > Fetch helper.',
-        'Set the helper', 'Not now'
+        'The playlist server does not let a TV app read it directly (CORS). VesperTV can ask a fetch helper to read it for the TV.\n\n' +
+        '•  The VesperTV relay (' + V.RELAY_FETCH + '): nothing to install or keep running, but it sees the playlist link, including your username and password.\n' +
+        '•  A small program on a computer on your network (tools/webos_html/fetch_helper.py) keeps everything at home, but that computer must be on with the program running whenever the TV loads the playlist.',
+        'Choose a helper', 'Not now'
       ).then(function (yes) {
         if (!yes) return;
-        return V.ui.helperPrompt().then(function (text) {
+        return V.ui.helperSetup().then(function (text) {
           if (text === null) return;
           V.settings.set('helper', text);
-          V.toast('Fetch helper on');
+          V.toast(text ? 'Fetch helper on' : 'Fetch helper off');
           return retry();
         });
       });
@@ -816,10 +817,21 @@
 
   /* -------------------------------------------------------- settings ---- */
 
-  /* The address of the fetch helper, e.g. http://192.168.1.10:8765/fetch. */
-  V.ui.helperPrompt = function () {
-    return V.ui.textPrompt('Fetch helper address', 'The address of the helper, for example ' + V.HELPER_EXAMPLE,
-      V.trim(V.settings.get('helper')));
+  /* Where the fetch helper runs. Resolves with an address, '' (off) or null
+   * (nothing changed). */
+  V.ui.helperSetup = function () {
+    var cur = V.trim(V.settings.get('helper'));
+    var isRelay = cur === V.RELAY_FETCH;
+    return V.ui.choice('Fetch helper', [
+      { value: V.RELAY_FETCH, label: 'VesperTV relay (pair.vespertv.app) — no computer needed' },
+      { value: 'pc', label: 'A computer on my network…' },
+      { value: '', label: 'Off — only servers that allow direct access' }
+    ], isRelay ? V.RELAY_FETCH : (cur ? 'pc' : '')).then(function (v) {
+      if (v === null) return null;
+      if (v !== 'pc') return v;
+      return V.ui.textPrompt('Fetch helper address', 'The address of the helper on your network, for example ' + V.HELPER_EXAMPLE,
+        isRelay ? '' : cur);
+    });
   };
 
   V.ui.textPrompt = function (title, label, value) {
@@ -861,15 +873,8 @@
         ], V.settings.get('liveFormat')).then(function (v) { if (v) { V.settings.set('liveFormat', v); V.nav.replace(V.ui.settings()); } });
       });
       line('Fetch helper', V.trim(V.settings.get('helper')) || 'Off', function () {
-        V.ui.choice('Fetch helper', [
-          { value: '', label: 'Off — only servers that allow direct access' },
-          { value: 'set', label: 'Set the address of a helper on my network…' }
-        ], V.trim(V.settings.get('helper')) ? 'set' : '').then(function (v) {
-          if (v === null) return;
-          if (v === '') { V.settings.set('helper', ''); V.nav.replace(V.ui.settings()); return; }
-          V.ui.helperPrompt().then(function (text) {
-            if (text !== null) { V.settings.set('helper', text); V.nav.replace(V.ui.settings()); }
-          });
+        V.ui.helperSetup().then(function (text) {
+          if (text !== null) { V.settings.set('helper', text); V.nav.replace(V.ui.settings()); }
         });
       });
       line('Pairing server', V.settings.get('relay') || V.RELAY, function () {
@@ -945,7 +950,7 @@
           V.ui.alert('Pairing server', 'The pairing server answers and can be read from this TV.');
         }, function (e) {
           V.ui.alert('Pairing server', 'The pairing server cannot be read directly from this TV app (' + V.net.describe(e) +
-            '). Phone pairing then needs the fetch helper. (A server that does not send CORS headers cannot be read by a page.)');
+            '). Phone pairing then needs a fetch helper (Settings > Fetch helper).');
         });
       }));
       btns.appendChild(V.ui.button('Test the fetch helper', function () {

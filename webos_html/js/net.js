@@ -35,6 +35,7 @@
   }
 
   var active = [];
+  var relayWantsHeader = false;   /* set after the relay answers 403 to a plain GET */
 
   function xhrGet(url, opts) {
     opts = opts || {};
@@ -57,9 +58,13 @@
         if (job.cancelled) finish(new NetError('cancel', 0, 'Cancelled'));
         else finish(new NetError('blocked', 0, 'No answer (the server refused or is unreachable)'));
       }
-      /* No custom request headers: a header would make the browser send a
-       * preflight, which most servers do not answer. */
+      /* No custom request headers on ordinary requests: a header would make
+       * the browser send a preflight, which most servers do not answer. The
+       * pairing relay is the exception (opts.appHeader). */
       try { x.open('GET', url, true); } catch (e) { finish(new NetError('blocked', 0, 'Bad address')); return; }
+      if (opts.appHeader) {
+        try { x.setRequestHeader('X-VesperTV-App', '1'); } catch (e) { /* older browsers */ }
+      }
       x.onreadystatechange = function () {
         if (x.readyState !== 4) return;
         if (x.status === 0) { fail(); return; }
@@ -97,8 +102,7 @@
       V.net.last = { tier: 'helper', url: url, at: Date.now(), error: e.message };
       /* The helper answers 200 for whatever the other server said, so a
        * status of its own means the helper itself refused or failed. */
-      if (!e.fromUpstream && e.kind === 'http' &&
-          (e.status === 404 || e.status === 405 || e.status === 501 || e.status >= 500)) {
+      if (!e.fromUpstream && e.kind === 'http') {
         throw new NetError('helper', e.status, 'The fetch helper at ' + helper + ' did not fetch the address (HTTP ' +
           e.status + (e.detail ? ': ' + e.detail : '') + ')');
       }
@@ -111,23 +115,37 @@
 
   V.net = {
     last: null,
-    /* opts: {timeout, appHeader, noHelper}. appHeader asks the helper to
-     * identify itself to the pairing relay (X-VesperTV-App). */
+    /* opts: {timeout, appHeader, noHelper}. appHeader is for the pairing
+     * relay: it may want X-VesperTV-App, and it asks the helper for the same
+     * header (app=1). */
     get: function (url, opts) {
       opts = opts || {};
-      var direct = xhrGet(url, opts).then(function (text) {
-        V.net.last = { tier: 'direct', url: url, at: Date.now() };
-        return text;
-      });
-      if (opts.noHelper || !V.trim(V.settings.get('helper'))) return direct;
-      return direct.catch(function (e) {
+      var withHeader = !!opts.appHeader && relayWantsHeader;
+      function direct(o) {
+        return xhrGet(url, o).then(function (text) {
+          V.net.last = { tier: 'direct', url: url, at: Date.now() };
+          return text;
+        }, function (e) {
+          V.net.last = { tier: 'direct', url: url, at: Date.now(), error: e.message };
+          throw e;
+        });
+      }
+      var plain = opts.appHeader ? { timeout: opts.timeout } : opts;
+      var chain = direct(withHeader ? { timeout: opts.timeout, appHeader: true } : plain);
+      if (opts.appHeader && !withHeader) {
+        /* A header means a preflight, so the plain request goes first; after
+         * a 403 the header is used, and remembered for the next polls. */
+        chain = chain.catch(function (e) {
+          if (e.kind !== 'http' || e.status !== 403) throw e;
+          relayWantsHeader = true;
+          return direct({ timeout: opts.timeout, appHeader: true });
+        });
+      }
+      if (opts.noHelper || !V.trim(V.settings.get('helper'))) return chain;
+      return chain.catch(function (e) {
         /* Only a refusal goes to the helper; an HTTP error is the server's
          * own answer and would be the same through the helper. */
-        if (e.kind === 'blocked' || e.kind === 'timeout' ||
-            (opts.appHeader && e.kind === 'http' && e.status === 403)) {
-          return viaHelper(url, opts);
-        }
-        V.net.last = { tier: 'direct', url: url, at: Date.now(), error: e.message };
+        if (e.kind === 'blocked' || e.kind === 'timeout') return viaHelper(url, opts);
         throw e;
       });
     },

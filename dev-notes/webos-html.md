@@ -35,26 +35,33 @@ only the playlist, the guide and the pairing server need help.
 1. **direct** — a plain GET, no custom headers (a header would trigger a
    preflight most panels do not answer);
 2. **the fetch helper** — `GET <helper>?url=<address>` — only after a refusal
-   or a timeout, and only when a helper address is set (Settings > Fetch
-   helper, or the dialog that appears the first time a server blocks a direct
-   request).
+   or a timeout, and only when a helper is chosen (Settings > Fetch helper, or
+   the dialog that appears the first time a server blocks a direct request).
 
-`tools/webos_html/fetch_helper.py` is that helper: a standard-library Python 3
-program that runs on a computer on the same network as the TV, fetches the
-address and returns the body with `Access-Control-Allow-Origin: *`, exposing
-`X-Fetch-Status` (the status the other server gave). It refuses private,
-loopback and link-local addresses unless `--allow-private` is given, caps
-size and time, and stores nothing.
+There are two helpers with the same contract; the viewer picks one (owner,
+2026-12-05: both, the relay suggested):
+
+- **The VesperTV relay** — `https://pair.vespertv.app/api/fetch`
+  (`tools/pair_relay/relay.py`, `GET /api/fetch?url=<address>`). Nothing to
+  install or keep running, but the relay sees the playlist link, including
+  the username and password in it. **Prepared, not deployed yet** (see
+  "Relay update").
+- **A computer on the network** — `tools/webos_html/fetch_helper.py`, a
+  standard-library Python 3 program that fetches the address and returns the
+  body with `Access-Control-Allow-Origin: *`, exposing `X-Fetch-Status` (the
+  status the other server gave). It refuses private, loopback and link-local
+  addresses unless `--allow-private` is given, caps size and time, and stores
+  nothing.
 
 ```
 python3 tools/webos_html/fetch_helper.py          # http://<this PC's IP>:8765/fetch
 ```
 
-It is an open proxy for public addresses and it sees the playlist link
-(including the username and password in it): keep it on the home network, do
-not port-forward it, and it has to be running whenever the TV loads a
-playlist. Nothing is hosted anywhere by default — the helper address is empty
-until the viewer sets it.
+Both are open proxies for public addresses and see the playlist link: keep the
+computer helper on the home network, do not port-forward it, and it has to be
+running whenever the TV loads a playlist. The helper is off until the viewer
+chooses one; the app never streams through it (the `<video>` element goes
+straight to the provider).
 
 ## Phone pairing
 
@@ -66,11 +73,27 @@ AES-256-GCM and `PUT`s only the ciphertext to `/api/s/<id>`, and the TV polls
 for it. The decryption is plain JavaScript (`js/crypto.js`), checked against
 OpenSSL, because WebCrypto on a `file://` page in webOS 4.x is unproven.
 
-`tools/pair_relay/relay.py` sends **no CORS headers** and answers no
-`OPTIONS`, so the TV app cannot read the relay directly: pairing works
-**through the fetch helper** (it adds `X-VesperTV-App: 1` for
-`PAIR_REQUIRE_APP=1`). Making it work without a helper would mean adding CORS
-headers for `/api/s/` to the relay and redeploying it — not done.
+The relay update of 2026-12-05 adds CORS headers and an `OPTIONS` answer for
+the TV's `GET /api/s/<id>` (the phone's `PUT` stays same-origin and gets
+none), so the TV app reads the pairing server **directly** and no helper is
+needed for pairing. A relay that wants `X-VesperTV-App` (`PAIR_REQUIRE_APP=1`)
+answers 403 to a plain GET; `net.js` then repeats the request with that
+header and remembers it for the next polls. The relay still has to answer the
+preflight for that header. **Until the relay is redeployed** the old relay
+sends no CORS headers, and pairing works through the fetch helper (which adds
+`X-VesperTV-App: 1` when asked). Diagnostics has a "Test the pairing server"
+button that tells which of the two is the case.
+
+## Relay update (prepared 2026-12-05, **not deployed**)
+
+`tools/pair_relay/relay.py`, `nginx-pair.conf`, `pair-relay.service` and
+`tools/pair_relay/README.md` carry the change; no server was touched and the
+owner's go-ahead is needed. It is off by default: without
+`PAIR_FETCH_PROXY=1` the relay answers 404 for `/api/fetch`. The README has
+the exact steps and the two `curl` checks (example.com only, no playlist
+link). `tools/pair_relay/test_fetch.py` covers the new code (14 tests:
+off by default, headers, status pass-through, redirects, refusals, size
+limit, per-IP and concurrency caps, pairing CORS).
 
 ## Remote
 
@@ -138,11 +161,13 @@ npm install --no-save jsdom@22
 node tools/webos_html/smoke_test.js
 ```
 
-79 checks: AES-GCM against OpenSSL, the parsers, playlists, groups, lists,
+87 checks: AES-GCM against OpenSSL, the parsers, playlists, groups, lists,
 now & next, the player (source changes, zap, resume, tracks menu), search,
-favorites, the guide, pairing, settings, diagnostics, M3U with an XMLTV guide,
-cancelling a download, a restart with persisted data, and the helper's CORS
-headers, status pass-through and private-address refusal.
+favorites, the guide, pairing (read directly: plain GET, 403, then the app
+header), the helper choice (relay, computer, off) and both helpers' answers,
+settings, diagnostics, M3U with an XMLTV guide, cancelling a download, a
+restart with persisted data, and the real helper's CORS headers, status
+pass-through and private-address refusal.
 
 Installing on the TV needs Developer Mode and the CLI key, which has not worked
 for this TV yet (`ares-novacom --device <name> --getkey` → "Failed to get ssh
@@ -162,19 +187,22 @@ is `0.1.0`, lower than the Flutter app's `1.0.77`: if the TV refuses it as a
 downgrade, remove the Flutter app first —
 `ares-install -d <name> --remove com.vespertv.app` — and install again.
 
-## Decisions still open
+## Decisions (owner, 2026-12-05)
 
-1. **Where the helper runs.** Today the app asks for an address and nothing is
-   hosted. The alternatives are a PC on the home network (included here) or an
-   `/api/fetch` endpoint on the owner's relay — the latter always works
-   without a PC but puts playlist links, with credentials, on that server, and
-   needs a relay change and a redeploy.
-2. **Relay CORS for pairing.** Not changed; pairing works through the helper.
-3. **Releases.** `VesperTV-webos-html.ipk` (`.github/workflows/webos-html-build.yml`)
-   would be a separate asset; `VesperTV-webos.ipk` is still the Flutter
-   build. The workflow is manual, and GitHub only starts it once its file is
-   on the default branch — on 2026-12-05 it was only on
-   `arena/34f53c17-vespertv-split-new`, so the steps were run by hand.
+1. **Helper: both.** The relay's `/api/fetch` is the suggested choice and the
+   PC program stays as the alternative (Settings > Fetch helper; the dialog
+   after a blocked server offers the same choice).
+2. **Pairing without the helper: yes.** The relay change is prepared (CORS +
+   `OPTIONS` for `/api/s/`), not deployed.
+3. **Releases: the HTML build replaces the Flutter one.**
+   `release.yml` calls `.github/workflows/webos-html-build.yml`, which
+   attaches `VesperTV-webos.ipk`; the Flutter webOS build is dropped from
+   releases (its workflow stays for a manual run).
+
+Still open: the relay has to be redeployed before either the relay helper or
+direct pairing works on a TV, and the workflows only run once they are on the
+default branch — on 2026-12-05 they were only on
+`arena/34f53c17-vespertv-split-new`, so the package was built by hand.
 
 ## Not verified yet
 
@@ -183,7 +211,11 @@ downgrade, remove the Flutter app first —
   discourages direct calls and old TVs may not answer; the menu says so when
   the TV reports no tracks), the Magic Remote pointer, focus movement with a
   real layout, `window.close()` / `closeByAppId` on exit.
-- The helper was only exercised against a local fake panel.
-- Pairing was only exercised against a fake relay, not `pair.vespertv.app`.
+- The helpers were only exercised against a local fake panel (and, for the
+  relay's `/api/fetch`, against a local relay in `test_fetch.py`).
+- Pairing was only exercised against a fake relay, not `pair.vespertv.app`,
+  and not against the deployed one (it has not been updated yet).
+- The relay helper shows in the app before the relay serves `/api/fetch`; a
+  relay without it answers 404, which the app reports as a helper error.
 - jsdom has no layout or video pipeline: a green check means the page's own
   code runs, not that the picture plays.

@@ -15,8 +15,10 @@
   V.VERSION = '0.1.0';
   V.APP_ID = 'com.vespertv.app';
   V.RELAY = 'https://pair.vespertv.app';
-  /* The fetch helper: see tools/webos_html/fetch_helper.py and
-   * dev-notes/webos-html.md. Empty = direct requests only. */
+  /* The fetch helper: the relay's own /api/fetch (the suggested choice) or
+   * tools/webos_html/fetch_helper.py on a computer in the network.
+   * Empty = direct requests only. dev-notes/webos-html.md. */
+  V.RELAY_FETCH = V.RELAY + '/api/fetch';
   V.HELPER_EXAMPLE = 'http://192.168.1.10:8765/fetch';
 
   /* ------------------------------------------------------------ DOM ---- */

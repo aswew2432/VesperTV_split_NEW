@@ -22,8 +22,11 @@
 # same tag (each file is replaced, nothing is duplicated), then publish by
 # hand with `gh release edit <tag> --draft=false`.
 #
-# webOS is new and does not hold a release back: if its build fails, the
-# rest is published and the job summary says so.
+# The LG TV file is the plain HTML app for webOS 4.x (webos_html/,
+# dev-notes/webos-html.md), attached as VesperTV-webos.ipk. Since 2026-12-05
+# it replaces the Flutter webOS build, which is no longer part of releases
+# (webos-build.yml stays for a manual run). It does not hold a release back:
+# if its build fails, the rest is published and the job summary says so.
 #
 # iPhone and Apple TV: an .ipa on a release page cannot be installed
 # without signing, so it is there as the build of record; TestFlight stays a
@@ -149,7 +152,7 @@ jobs:
   webos:
     name: LG TV (webOS)
     needs: prepare
-    uses: ./.github/workflows/webos-build.yml
+    uses: ./.github/workflows/webos-html-build.yml
     with:
       release_tag: ${{ needs.prepare.outputs.tag }}
     secrets: inherit
@@ -183,7 +186,7 @@ jobs:
         run: |
           if [ "$WEBOS" != "success" ]; then
             echo "::warning::The webOS build did not finish ($WEBOS): no .ipk on this release."
-            echo "Run it again with: gh workflow run webos-build.yml -f release_tag=$TAG"
+            echo "Run it again with: gh workflow run webos-html-build.yml -f release_tag=$TAG"
           fi
           if [ "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)" = "true" ]; then
             gh release edit "$TAG" --repo "$REPO" --draft=false

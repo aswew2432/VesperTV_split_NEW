@@ -26,8 +26,14 @@ true on a TV — every "Linux computer" branch therefore asks `isLinuxDesktop`
 (`utils/desktop_platform.dart`) instead.
 
 **Which TVs:** the SDK needs **webOS TV 26 Re:New or newer**. Older LG TVs
-cannot run a Flutter app at all; they would need a separate browser build with
-fewer features (the parked `dev-notes/web-build.md`).
+cannot run a Flutter app at all; they get the separate plain HTML app in
+`webos_html/` (`dev-notes/webos-html.md`).
+
+**Not on releases since 2026-12-05 (owner).** The owner's 2018–2019 LG TV
+cannot run this build, so `VesperTV-webos.ipk` on new releases is the HTML
+app (`webos-html-build.yml`, called by `release.yml`). This workflow stays for
+a manual build (`gh workflow run webos-build.yml -f release_tag=<ver>`) and no
+release workflow calls it.
 
 ## Build
 

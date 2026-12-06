@@ -12,6 +12,11 @@ no request lines or bodies.
     PUT  /api/s/<id>    -> store {"iv","ct"} once (409 if already there)
     GET  /api/s/<id>    -> 200 + delete, or 404
 
+The TV's GET (and its OPTIONS preflight) carry CORS headers so the HTML
+webOS app (webos_html/) can read the answer from a file:// page without a
+helper. The phone's PUT stays same-origin: it comes from this relay's own
+page and gets no CORS headers.
+
 It also hosts the **vault** for Settings > Transfer to another device >
 Different network (lib/services/cloud_transfer.dart): opaque ciphertext
 blobs on disk, each with an expiry and a write token (only its SHA-256 is
@@ -87,6 +92,24 @@ PAIR_LOG_WEBHOOK (the Discord webhook URL) and PAIR_LOG_READ_KEY are
 secrets: they live only in /etc/pair-relay.env on the VPS (the key also in
 the repo's VESPER_LOG_READ_KEY Actions secret), never in the repo.
 
+**Fetch helper** for the HTML webOS app (webos_html/, dev-notes/webos-html.md).
+A webOS app runs from a file:// page, so its browser will not let it read a
+playlist or a guide from a server that sends no CORS headers. With
+PAIR_FETCH_PROXY=1 this relay fetches the address for it. Streams never come
+through here.
+
+    GET  /api/fetch?url=<address>[&app=1]
+         -> the body with Access-Control-Allow-Origin: * and
+            X-Fetch-Status: the other server's status; 502 (429 when busy)
+            plus X-Fetch-Error when the relay itself refuses or fails
+
+It is an open proxy for PUBLIC addresses. nginx rate-limits the route, and
+the relay refuses private, loopback and link-local addresses (it connects
+to the address it checked, so DNS cannot be swapped afterwards), follows at
+most 5 redirects, and caps size (PAIR_FETCH_MAX_MB), time
+(PAIR_FETCH_TIMEOUT), concurrent downloads and requests per IP.
+PAIR_FETCH_ALLOW_HOSTS is an optional regex the host must match.
+
 **Vesper AI link** (ai_link.py): an AI app's MCP requests and the phone
 page reach the viewer's TV through a long-poll; nothing is stored.
 
@@ -97,13 +120,18 @@ Stdlib only. Listens on 127.0.0.1; nginx terminates TLS in front of it.
 """
 import hashlib
 import hmac
+import http.client
+import ipaddress
 import json
 import os
 import re
+import socket
+import ssl
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -180,6 +208,22 @@ LOG_STORE_MAX = 300 * 1024 * 1024  # oldest logs go first past this
 LOG_GET_RE = re.compile(r"^/api/log/(LOG-[2-9A-HJ-NP-Z]{6})$")
 _log_lock = threading.Lock()
 _log_hits = {}  # ip -> [timestamps in the last hour]
+
+# Fetch helper (see the module docstring). Off unless PAIR_FETCH_PROXY=1.
+FETCH_ENABLED = os.environ.get("PAIR_FETCH_PROXY", "") == "1"
+FETCH_MAX_BYTES = max(1, int(os.environ.get("PAIR_FETCH_MAX_MB", "64"))) * 1024 * 1024
+FETCH_TIMEOUT = max(1, int(os.environ.get("PAIR_FETCH_TIMEOUT", "60")))
+FETCH_REDIRECTS = 5
+FETCH_PER_MIN = 600            # per IP, memory only (nginx limits too)
+FETCH_MAX_RUNNING = 12         # downloads at once
+FETCH_USER_AGENT = "VesperTV-fetch-helper/1.0"
+# Local tests only: lets the relay fetch 127.0.0.1. Never set in production.
+FETCH_ALLOW_PRIVATE = os.environ.get("PAIR_FETCH_ALLOW_PRIVATE", "") == "1"
+_allow_hosts = os.environ.get("PAIR_FETCH_ALLOW_HOSTS", "")
+FETCH_ALLOW_RE = re.compile(_allow_hosts) if _allow_hosts else None
+_fetch_lock = threading.Lock()
+_fetch_hits = {}               # ip -> [timestamps in the last minute]
+_fetch_running = 0
 
 _vault_lock = threading.Lock()
 _app_lock = threading.Lock()
@@ -361,6 +405,127 @@ def _load_page():
         return f.read()
 
 
+class FetchError(Exception):
+    """The relay refused the address or could not fetch it."""
+
+
+def _fetch_addresses(host):
+    """Every address of `host`, and only if all of them are public."""
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise FetchError("cannot find " + host)
+    out = []
+    for info in infos:
+        text = info[4][0]
+        try:
+            ip = ipaddress.ip_address(text)
+        except ValueError:
+            raise FetchError("cannot use address " + text)
+        mapped = getattr(ip, "ipv4_mapped", None)
+        probe = mapped if mapped is not None else ip
+        if not FETCH_ALLOW_PRIVATE and (
+                not probe.is_global or probe.is_private or probe.is_loopback
+                or probe.is_link_local or probe.is_reserved
+                or probe.is_multicast or probe.is_unspecified):
+            raise FetchError(text + " is not a public address")
+        out.append(text)
+    if not out:
+        raise FetchError("cannot find " + host)
+    return out
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    """TLS to an address that was checked, with the certificate verified
+    against the name that was asked for: DNS cannot be swapped after the
+    check (rebinding)."""
+
+    def __init__(self, ip, port, name, timeout):
+        super().__init__(ip, port, timeout=timeout)
+        self._name = name
+
+    def connect(self):
+        http.client.HTTPConnection.connect(self)       # TCP to the checked IP
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self._name)
+
+
+def _fetch_connect(url, timeout):
+    """Checks the address, then connects to the checked IP itself."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise FetchError("only http and https addresses are fetched")
+    host = parts.hostname
+    if FETCH_ALLOW_RE and not FETCH_ALLOW_RE.search(host):
+        raise FetchError("this host is not on the relay's list")
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        raise FetchError("the address has a bad port")
+    last = None
+    for ip in _fetch_addresses(host):
+        conn = None
+        try:
+            if parts.scheme == "https":
+                conn = _PinnedHTTPS(ip, port, host, timeout)
+            else:
+                conn = http.client.HTTPConnection(ip, port, timeout=timeout)
+            conn.connect()
+            return conn, parts
+        except (OSError, ssl.SSLError) as e:
+            last = e
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+    raise FetchError(f"could not connect to {host}: {last}")
+
+
+def _fetch_open(url, app_header, timeout):
+    """(status, response, connection, host) for the final address."""
+    current = url
+    for _ in range(FETCH_REDIRECTS + 1):
+        conn, parts = _fetch_connect(current, timeout)
+        host = parts.hostname
+        target = parts.path or "/"
+        if parts.query:
+            target += "?" + parts.query
+        if ":" in host:
+            shown = f"[{host}]"
+        else:
+            shown = host
+        if parts.port:
+            shown += f":{parts.port}"
+        headers = {
+            "Host": shown,
+            "User-Agent": FETCH_USER_AGENT,
+            "Accept": "*/*",
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+        }
+        if app_header:
+            headers[APP_HEADER] = "1"
+        try:
+            conn.request("GET", target, headers=headers)
+            resp = conn.getresponse()
+        except (OSError, http.client.HTTPException, ssl.SSLError) as e:
+            conn.close()
+            raise FetchError(f"the server did not answer: {e}")
+        if resp.status in (301, 302, 303, 307, 308):
+            location = resp.getheader("Location")
+            try:
+                resp.read()
+            except (OSError, http.client.HTTPException):
+                pass
+            conn.close()
+            if not location:
+                raise FetchError("the server sent a redirect without an address")
+            current = urllib.parse.urljoin(current, location)
+            continue
+        return resp.status, resp, conn, host
+    raise FetchError("too many redirects")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "pair"
     sys_version = ""
@@ -374,13 +539,34 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._do_post()
 
-    def _send(self, code, body=b"", ctype="application/json", csp=None):
+    def _cors(self):
+        """Lets the HTML webOS app (a file:// page, Origin: null) read the
+        answer. No credentials, so "*" is right. Only GET crosses origins:
+        the phone's PUT comes from this relay's own page."""
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", f"{APP_HEADER}, Content-Type")
+        self.send_header("Access-Control-Expose-Headers", "X-Fetch-Status, X-Fetch-Error")
+        self.send_header("Access-Control-Max-Age", "600")
+
+    def do_OPTIONS(self):
+        path = self.path.split("?", 1)[0]
+        if not (ID_RE.match(path) or path == "/api/fetch"):
+            return self._send(404)
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _send(self, code, body=b"", ctype="application/json", csp=None, cors=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if cors:
+            self._cors()
         if ctype.startswith("text/html"):
             self.send_header(
                 "Content-Security-Policy",
@@ -393,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
-    def _app_ok(self):
+    def _app_ok(self, cors=False):
         """Counts an app call; False (403 sent) if it lacks the app header
         while PAIR_REQUIRE_APP is on."""
         ok = bool(self.headers.get(APP_HEADER))
@@ -401,7 +587,7 @@ class Handler(BaseHTTPRequestHandler):
             _app_counts["app" if ok else "other"] += 1
         if ok or not REQUIRE_APP:
             return True
-        self._send(403)
+        self._send(403, cors=cors)
         return False
 
     def _do_get(self):
@@ -450,18 +636,113 @@ class Handler(BaseHTTPRequestHandler):
             if not self._app_ok() or not self._sync_rate_ok():
                 return
             return self._sync_devices(ds.group(1))
+        if path == "/api/fetch":
+            return self._fetch_get(query)
         m = ID_RE.match(path)
         if not m:
             return self._send(404)
-        if not self._app_ok():
+        if not self._app_ok(cors=True):
             return
         now = time.time()
         with _lock:
             _prune(now)
             item = _store.pop(m.group(1), None)
         if item is None:
+            return self._send(404, cors=True)
+        return self._send(200, item[1], cors=True)
+
+    def _fetch_error(self, code, why):
+        body = b"The relay could not fetch that address.\n"
+        self.send_response(code)
+        self._cors()
+        self.send_header("X-Fetch-Error", why[:300])
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
+    def _fetch_get(self, query):
+        global _fetch_running
+        if not FETCH_ENABLED:
             return self._send(404)
-        return self._send(200, item[1])
+        ip = self.headers.get("X-Real-IP") or self.client_address[0]
+        now = time.time()
+        with _fetch_lock:
+            hits = [t for t in _fetch_hits.get(ip, ()) if now - t < 60]
+            if len(hits) >= FETCH_PER_MIN:
+                _fetch_hits[ip] = hits
+                return self._fetch_error(429, "too many requests from this address")
+            hits.append(now)
+            _fetch_hits[ip] = hits
+            if len(_fetch_hits) > 5000:      # keep the table small
+                for key in [k for k, v in _fetch_hits.items() if not v or now - v[-1] >= 60]:
+                    del _fetch_hits[key]
+            if _fetch_running >= FETCH_MAX_RUNNING:
+                return self._fetch_error(429, "the relay is busy")
+            _fetch_running += 1
+        started = time.time()
+        conn = None
+        host = "?"
+        try:
+            params = urllib.parse.parse_qs(query)
+            target = (params.get("url") or [""])[0]
+            if not target:
+                return self._fetch_error(502, "no url")
+            try:
+                status, resp, conn, host = _fetch_open(target, "app" in params, FETCH_TIMEOUT)
+            except FetchError as e:
+                return self._fetch_error(502, str(e))
+            except Exception as e:           # one bad request never takes the relay down
+                return self._fetch_error(502, f"{type(e).__name__}: {e}")
+            try:
+                length = resp.getheader("Content-Length")
+                try:
+                    length = int(length) if length is not None else None
+                except ValueError:
+                    length = None
+                if length is not None and length > FETCH_MAX_BYTES:
+                    return self._fetch_error(502, "the answer is larger than the relay's limit")
+                self.send_response(200)
+                self._cors()
+                self.send_header("X-Fetch-Status", str(status))
+                self.send_header("Content-Type", resp.getheader("Content-Type", "application/octet-stream"))
+                if resp.getheader("Content-Encoding"):
+                    self.send_header("Content-Encoding", resp.getheader("Content-Encoding"))
+                if length is not None:
+                    self.send_header("Content-Length", str(length))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                sent = 0
+                while True:
+                    if time.time() - started > FETCH_TIMEOUT * 3:
+                        raise FetchError("the download took too long")
+                    block = resp.read(65536)
+                    if not block:
+                        break
+                    sent += len(block)
+                    if sent > FETCH_MAX_BYTES:
+                        raise FetchError("the answer is larger than the relay's limit")
+                    self.wfile.write(block)
+                # No query string: playlist links carry the viewer's password.
+                print(f"fetch {host}: {status}, {sent} bytes, {time.time() - started:.1f}s",
+                      file=sys.stderr, flush=True)
+            except FetchError as e:
+                print(f"fetch {host}: stopped: {e}", file=sys.stderr, flush=True)
+                self.close_connection = True     # headers are out; cut the answer short
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                self.close_connection = True
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+            with _fetch_lock:
+                _fetch_running -= 1
 
     def do_PUT(self):
         path = self.path.split("?", 1)[0]

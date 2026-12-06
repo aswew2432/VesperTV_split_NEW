@@ -8,6 +8,14 @@ Environment=PAIR_HOST=127.0.0.1 PAIR_PORT=8930 PAIR_PAGE=/opt/pair-relay/pair.ht
 # Reject app calls without X-VesperTV-App (on since 2026-10-17; 1.0.14/1.0.15
 # installs, which don't send it, must update for Transfer/From phone).
 Environment=PAIR_REQUIRE_APP=1
+# Fetch helper for the HTML webOS app (webos_html/): the TV's browser will not
+# read a playlist or guide from a server without CORS headers, so the relay
+# fetches it. An open proxy for public addresses, limited by nginx and by the
+# relay's own caps; private addresses are refused. Remove this line to turn
+# it off (the route then answers 404).
+Environment=PAIR_FETCH_PROXY=1
+# Optional: only fetch hosts matching this regex (e.g. ^(panel1.example.com|panel2.example.net)$).
+# Environment=PAIR_FETCH_ALLOW_HOSTS=
 # PAIR_LOG_WEBHOOK=<Discord webhook URL> for Send log (secret, root-only
 # file, never in the repo). Without it /api/log answers 503.
 EnvironmentFile=-/etc/pair-relay.env

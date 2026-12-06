@@ -91,7 +91,7 @@ it), or by hand: `gh workflow run release.yml -f tag=<ver>`.
 | macOS | `macos-build.yml` | `VesperTV-macos.dmg` (unsigned) |
 | iPhone | `ios-build.yml` | `VesperTV-ios-unsigned.ipa` |
 | Apple TV | `tvos-build.yml` | `VesperTV-tvos-unsigned.ipa` |
-| LG TV (webOS) | `webos-build.yml` | `VesperTV-webos.ipk` |
+| LG TV (webOS) | `webos-html-build.yml` | `VesperTV-webos.ipk` — the plain HTML app (`webos_html/`) since 2026-12-05 |
 
 How it runs: `prepare` checks that the tag is the commit being built and creates the release as a
 **draft**; the eight platform workflows run side by side and attach their file (each refuses a tag that
@@ -99,8 +99,12 @@ is not its own commit); `publish` publishes the draft once all of them succeeded
 
 - **A failed platform leaves the draft unpublished.** Fix it and run the same tag again — every file is
   replaced (`--clobber`), nothing is duplicated — or publish by hand: `gh release edit <tag> --draft=false`.
-- **webOS does not hold a release back**: if its build fails the rest is published and the run says so
-  (dev-notes/webos.md: that build has never run yet).
+- **webOS does not hold a release back**: if its build fails the rest is published and the run says so.
+- **LG TV, since 2026-12-05 (owner):** `VesperTV-webos.ipk` is the plain HTML app for webOS 4.x
+  (`webos-html-build.yml`, dev-notes/webos-html.md: jsdom check + `ares-package`, a few minutes). The
+  Flutter webOS build (`webos-build.yml`, needs webOS TV 26 Re:New+) is **no longer part of releases**; the
+  workflow stays for a manual run. Same app id, so the HTML `.ipk` installs over the Flutter one; its own
+  version is 0.1.0.
 - **Android needs the release key as repository secrets** (`ANDROID_KEYSTORE_BASE64`,
   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Without them the Android
   job stops — a debug-signed APK cannot update an installed VesperTV (CLAUDE.md §5) — and the draft
@@ -128,7 +132,7 @@ Steps 1–9 below are the by-hand way (local signed APK, local Windows zip) and 
    `gh release upload <tag> … --clobber` (`--notes` replaces the whole body — write self-contained notes).
    The notes cover everything since the previous stable, test builds included (not "see the test builds").
    **Every weekly ships Android + Windows + Linux + Mac (4b; owner, 2026-11-22: "windows Linux Mac should all
-   be part of sunday's updates"), and since 2026-12-03 LG TV (webOS), iPhone and Apple TV as well
+   be part of sunday's updates"), and since 2026-12-03 LG TV (webOS; the HTML app since 2026-12-05), iPhone and Apple TV as well
    (§6.0):** a new release object starts empty, so the site / README buttons
    (`releases/latest/download/VesperTV-windows-x64.zip`, the Linux files, `VesperTV-macos.dmg`) 404 for an
    Android-only week, and until the CI runs finish (~15 min). Android-only = ask the owner first.
