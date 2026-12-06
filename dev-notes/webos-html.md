@@ -219,7 +219,10 @@ downgrade, remove the Flutter app first —
    longer on that release. The release notes say it was built from the branch,
    not from the tag's commit. The build machine cannot reach
    `uploads.github.com`, so the upload ran as a one-off workflow that was
-   deleted again.
+   deleted again. Later the same day the asset was replaced by the 0.2.0
+   redesign (72,646 bytes, built in CI from `5250e74`, run 47621163945); the
+   0.1.0 build is no longer on the release, and the notes say which commit
+   the file was built from.
 4. **Look: IPTVnator, phone pairing kept** (2026-12-06). Sidebar, top bar,
    dashboard with shelves and tiles, Live TV with the picture in a slot beside
    the list. Hints name the keys in words (no arrow glyphs); every screen was
